@@ -139,8 +139,34 @@ fn valid_title(title: String) -> Result<String, Error> {
     Ok(title.to_owned())
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ListIssues {
+    pub limit: u32,
+    pub offset: Option<u32>,
+    pub cursor: Option<i64>,
+    pub status: Option<Status>,
+}
+
+#[derive(Debug)]
+pub struct IssuePage {
+    pub issues: Vec<Issue>,
+    pub next_cursor: Option<i64>,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Backlog => "backlog",
+            Self::Todo => "todo",
+            Self::InProgress => "in_progress",
+            Self::Done => "done",
+            Self::Canceled => "canceled",
+        }
+    }
+}
+
 pub mod port {
-    use super::{Error, Issue, IssueEvent};
+    use super::{Error, Issue, IssueEvent, IssuePage, ListIssues};
 
     pub trait IssueRepository: Send + Sync {
         fn load(&self, id: &str) -> Result<Vec<IssueEvent>, Error>;
@@ -149,7 +175,7 @@ pub mod port {
 
     pub trait IssueReader: Send + Sync {
         fn get(&self, id: &str) -> Result<Option<Issue>, Error>;
-        fn list(&self, limit: u32, offset: u32) -> Result<Vec<Issue>, Error>;
+        fn list(&self, request: ListIssues) -> Result<IssuePage, Error>;
     }
 }
 

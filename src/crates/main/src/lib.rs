@@ -1,3 +1,5 @@
+mod seed;
+
 use kanri_command::CommandHandler;
 use kanri_infrastructure::Sqlite;
 use kanri_query::QueryHandler;
@@ -5,18 +7,25 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let rebuild = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        [] => false,
-        [arg] if arg == "rebuild" => true,
-        _ => return Err(std::io::Error::other("usage: kanri [rebuild]").into()),
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let action = match args.as_slice() {
+        [] => None,
+        [arg] if arg == "rebuild" || arg == "seed" => Some(arg.as_str()),
+        _ => return Err(std::io::Error::other("usage: kanri [rebuild | seed]").into()),
     };
     let wake = Arc::new(Notify::new());
     let notify = wake.clone();
     let path = std::env::var_os("KANRI_DB_PATH").unwrap_or_else(|| "kanri.sqlite3".into());
     let db = Sqlite::open(path, move || notify.notify_one())?;
-    if rebuild {
+    if action == Some("rebuild") {
         db.rebuild()?;
         println!("Issue read model rebuilt from the event log.");
+        return Ok(());
+    }
+    if action == Some("seed") {
+        let created = seed::run(&CommandHandler::new(Arc::new(db.clone())))?;
+        db.catch_up()?;
+        println!("Created {created} demo issues. Existing issues were not changed.");
         return Ok(());
     }
     db.catch_up()?;

@@ -5,8 +5,8 @@ Build and verify the backend first. Keep each phase small enough to exercise ove
 | Phase | Goal | Status |
 | --- | --- | --- |
 | 0 | Issue API and event-sourced storage | Complete |
-| 1 | List and filter issues reliably | Next |
-| 2 | Organize issues into projects | Planned |
+| 1 | List and filter issues reliably | Complete |
+| 2 | Organize issues into projects | Next |
 | 3 | Support small-team collaboration | Planned |
 | 4 | Build the first frontend | Deferred |
 
@@ -19,9 +19,9 @@ Build and verify the backend first. Keep each phase small enough to exercise ove
 ## Phase 1: Issue triage API
 
 - [x] Define the five built-in issue statuses and preserve replay of existing issues.
-- [ ] Filter the issue list by status and add stable cursor pagination. Keep the default order newest first.
-- [ ] Add synthetic demo data covering all current statuses.
-- [ ] Test the complete flow: create an issue, wait for the committed version to appear, change its status, and confirm it appears in the matching list.
+- [x] Filter the issue list by status and add stable cursor pagination. Keep the default order newest first.
+- [x] Add synthetic demo data covering all current statuses.
+- [x] Test the complete flow: create an issue, wait for the committed version to appear, change its status, and confirm it appears in the matching list.
 
 Done when the flow can be reproduced from the terminal and new issues inserted between pages do not cause duplicates.
 

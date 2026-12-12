@@ -45,6 +45,12 @@ flowchart LR
     Query --> View
 ```
 
+## Issue一覧の絞り込みとページ送り
+
+ページ送りは、Issue作成時のイベント位置を境界にする。結果が続く場合は `X-Next-Cursor` を返し、次回は同じステータス条件で `cursor` に渡す。新しいIssueが途中で作られても前ページと重複しない。ステータス変更は各リクエスト時点の読み取りモデルに反映されるため、ページ全体は固定スナップショットではない。従来の `offset` は互換用に残すが、`cursor` とは併用しない。
+
+`cargo run -- seed` は通常のイベント追記を使い、5つの状態を持つ合成Issueを一件ずつ投入する。IDを固定し、再実行しても既存Issueを上書きしない。
+
 ## SQLiteの確認
 
 テーブル構成は [database.md](database.md) に、データの流れは [architecture.md](architecture.md#sqlite-tables) に記載する。[READMEの確認コマンド](README.md#inspect-the-database) でIssueの現在値、イベント履歴、投影の進捗を読み取り専用で確認できる。

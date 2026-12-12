@@ -1,4 +1,4 @@
-use kanri_domain::{Error, Issue, port::IssueReader};
+use kanri_domain::{Error, Issue, IssuePage, ListIssues, port::IssueReader};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -12,10 +12,16 @@ impl QueryHandler {
     pub fn get(&self, id: &str) -> Result<Issue, Error> {
         self.reader.get(id)?.ok_or(Error::NotFound)
     }
-    pub fn list(&self, limit: u32, offset: u32) -> Result<Vec<Issue>, Error> {
-        if !(1..=100).contains(&limit) {
+    pub fn list(&self, request: ListIssues) -> Result<IssuePage, Error> {
+        if !(1..=100).contains(&request.limit) {
             return Err(Error::Invalid("limit must be between 1 and 100"));
         }
-        self.reader.list(limit, offset)
+        if request.cursor.is_some_and(|cursor| cursor <= 0) {
+            return Err(Error::Invalid("cursor must be positive"));
+        }
+        if request.cursor.is_some() && request.offset.is_some() {
+            return Err(Error::Invalid("cursor and offset cannot be used together"));
+        }
+        self.reader.list(request)
     }
 }

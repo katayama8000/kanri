@@ -23,7 +23,7 @@ The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3
 | --- | --- | --- |
 | GET | `/health` | Liveness |
 | POST | `/issues` | Create an issue with a title and optional description |
-| GET | `/issues?limit=50&offset=0` | List issues, newest first |
+| GET | `/issues?status=todo&limit=50` | List issues, newest first; filter by status if needed |
 | GET | `/issues/{id}` | Get one issue |
 | PATCH | `/issues/{id}` | Change its title, description, or status using its expected version |
 
@@ -41,6 +41,24 @@ curl -sS -X PATCH http://127.0.0.1:8080/issues/ISSUE_ID \
 ```
 
 Writes return the committed event stream version. A stale edit returns HTTP 409. A read immediately after a write may return an older version or HTTP 404 for a newly created issue. Poll until the read model reaches the returned version when you need to observe the change. The fixed workflow has five statuses: `backlog`, `todo`, `in_progress`, `done`, and `canceled`. New issues start in `backlog`. Older `open` and `closed` values are still accepted and are returned as `todo` and `done`.
+
+### Filter and page through issues
+
+```sh
+curl -i 'http://127.0.0.1:8080/issues?status=todo&limit=2'
+# If the response includes X-Next-Cursor, pass it with the same status filter:
+curl -i 'http://127.0.0.1:8080/issues?status=todo&limit=2&cursor=CURSOR'
+```
+
+The response body is an array. When more matches exist, the response includes `X-Next-Cursor`; otherwise the header is absent. Page size is 1 to 100 (default 50). The legacy `offset` parameter still works but cannot be combined with `cursor`.
+
+### Load demo data
+
+```sh
+cargo run -- seed
+```
+
+This adds one synthetic issue per status to the configured database. Running it again does not duplicate or overwrite existing issues.
 
 ## Inspect the database
 

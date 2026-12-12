@@ -1,12 +1,12 @@
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
 };
 use kanri_command::CommandHandler;
-use kanri_domain::{Error, Issue, Status};
+use kanri_domain::{Error, Issue, ListIssues, Status};
 use kanri_query::QueryHandler;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,8 @@ struct Committed {
 struct Page {
     limit: Option<u32>,
     offset: Option<u32>,
+    cursor: Option<i64>,
+    status: Option<Status>,
 }
 #[derive(Serialize)]
 struct Problem {
@@ -92,14 +94,21 @@ async fn show(
 async fn list(
     State(state): State<AppState>,
     Query(page): Query<Page>,
-) -> Result<Json<Vec<Issue>>, ApiError> {
-    blocking(move || {
-        state
-            .queries
-            .list(page.limit.unwrap_or(50), page.offset.unwrap_or(0))
+) -> Result<(HeaderMap, Json<Vec<Issue>>), ApiError> {
+    let page = blocking(move || {
+        state.queries.list(ListIssues {
+            limit: page.limit.unwrap_or(50),
+            offset: page.offset,
+            cursor: page.cursor,
+            status: page.status,
+        })
     })
-    .await
-    .map(Json)
+    .await?;
+    let mut headers = HeaderMap::new();
+    if let Some(cursor) = page.next_cursor {
+        headers.insert("x-next-cursor", HeaderValue::from(cursor));
+    }
+    Ok((headers, Json(page.issues)))
 }
 
 async fn blocking<T: Send + 'static>(

@@ -1,5 +1,5 @@
 use kanri_domain::{
-    Error, Issue, IssueEvent, Status,
+    Error, Issue, IssueEvent, ListIssues, Status,
     port::{IssueReader, IssueRepository},
 };
 use kanri_infrastructure::Sqlite;
@@ -67,7 +67,7 @@ fn restart_and_rebuild_replay_committed_events_without_a_notification() {
     drop(db);
     let reopened = fixture.open();
     reopened.catch_up().unwrap();
-    let expected = reopened.list(50, 0).unwrap();
+    let expected = reopened.list(list_request()).unwrap().issues;
     assert_eq!(
         expected.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
         ["b", "a"]
@@ -76,7 +76,7 @@ fn restart_and_rebuild_replay_committed_events_without_a_notification() {
     assert_eq!(expected[1].status, Status::InProgress);
     assert_eq!(expected[1].version, 3);
     reopened.rebuild().unwrap();
-    assert_eq!(reopened.list(50, 0).unwrap(), expected);
+    assert_eq!(reopened.list(list_request()).unwrap().issues, expected);
     assert_eq!(reopened.project_batch().unwrap(), 0);
 }
 
@@ -180,4 +180,82 @@ fn old_statuses_read_and_replay_without_rewriting_history() {
         )
         .unwrap();
     assert_eq!(stored, created);
+}
+
+fn list_request() -> ListIssues {
+    ListIssues {
+        limit: 50,
+        offset: None,
+        cursor: None,
+        status: None,
+    }
+}
+
+#[test]
+fn filtered_cursor_ignores_newer_issues_inserted_between_pages() {
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    for id in ["older", "newer"] {
+        db.append(id, 0, &[Issue::create(id.into(), String::new()).unwrap()])
+            .unwrap();
+    }
+    db.append(
+        "excluded",
+        0,
+        &[
+            Issue::create("excluded".into(), String::new()).unwrap(),
+            IssueEvent::StatusChanged {
+                status: Status::Done,
+            },
+        ],
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    let request = ListIssues {
+        limit: 1,
+        status: Some(Status::Backlog),
+        ..list_request()
+    };
+    let first = db.list(request).unwrap();
+    assert_eq!(first.issues[0].id, "newer");
+    assert!(first.next_cursor.is_some());
+    db.append(
+        "latest",
+        0,
+        &[Issue::create("latest".into(), String::new()).unwrap()],
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    let second = db
+        .list(ListIssues {
+            cursor: first.next_cursor,
+            ..request
+        })
+        .unwrap();
+    assert_eq!(second.issues[0].id, "older");
+    assert_eq!(second.next_cursor, None);
+    db.append(
+        "older",
+        1,
+        &[IssueEvent::StatusChanged {
+            status: Status::InProgress,
+        }],
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    let active = db
+        .list(ListIssues {
+            status: Some(Status::InProgress),
+            ..list_request()
+        })
+        .unwrap();
+    assert_eq!(active.issues.len(), 1);
+    assert_eq!(active.issues[0].id, "older");
+    let pending = db
+        .list(ListIssues {
+            status: Some(Status::Backlog),
+            ..list_request()
+        })
+        .unwrap();
+    assert!(pending.issues.iter().all(|issue| issue.id != "older"));
 }

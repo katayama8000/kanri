@@ -1,5 +1,5 @@
 use kanri_domain::{
-    Error, Issue, IssueEvent,
+    Error, Issue, IssueEvent, IssuePage, ListIssues, Status,
     port::{IssueReader, IssueRepository},
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -163,14 +163,51 @@ impl IssueReader for Sqlite {
         data.map(|value| serde_json::from_str(&value).map_err(storage))
             .transpose()
     }
-    fn list(&self, limit: u32, offset: u32) -> Result<Vec<Issue>, Error> {
+    fn list(&self, request: ListIssues) -> Result<IssuePage, Error> {
         let conn = self.connect()?;
-        let mut stmt = conn.prepare("SELECT issue_json FROM issue_views ORDER BY created_position DESC LIMIT ? OFFSET ?").map_err(storage)?;
-        let rows = stmt
-            .query_map(params![limit, offset], |row| row.get::<_, String>(0))
+        let status = request.status.map(Status::as_str);
+        let mut stmt = conn
+            .prepare(
+                "SELECT issue_json, created_position FROM issue_views
+             WHERE (?1 IS NULL OR created_position < ?1)
+               AND (?2 IS NULL OR (
+                   CASE json_extract(issue_json, '$.status')
+                       WHEN 'open' THEN 'todo'
+                       WHEN 'closed' THEN 'done'
+                       ELSE json_extract(issue_json, '$.status')
+                   END
+               ) = ?2)
+             ORDER BY created_position DESC LIMIT ?3 OFFSET ?4",
+            )
             .map_err(storage)?;
-        rows.map(|row| serde_json::from_str(&row.map_err(storage)?).map_err(storage))
-            .collect()
+        let rows = stmt
+            .query_map(
+                params![
+                    request.cursor,
+                    status,
+                    i64::from(request.limit) + 1,
+                    request.offset.unwrap_or(0)
+                ],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .map_err(storage)?;
+        let mut issues = Vec::new();
+        let mut last_position = None;
+        for row in rows {
+            let (json, position) = row.map_err(storage)?;
+            if issues.len() == request.limit as usize {
+                return Ok(IssuePage {
+                    issues,
+                    next_cursor: last_position,
+                });
+            }
+            issues.push(serde_json::from_str(&json).map_err(storage)?);
+            last_position = Some(position);
+        }
+        Ok(IssuePage {
+            issues,
+            next_cursor: None,
+        })
     }
 }
 

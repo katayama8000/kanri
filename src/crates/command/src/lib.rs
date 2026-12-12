@@ -1,4 +1,4 @@
-use kanri_domain::{Error, Issue, Status, port::IssueRepository};
+use kanri_domain::{Error, Issue, IssueEvent, Status, port::IssueRepository};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -14,6 +14,18 @@ impl CommandHandler {
         self.repository
             .append(id, 0, &[Issue::create(title, description)?])
     }
+    pub fn create_fixture(&self, id: &str, title: &str, status: Status) -> Result<(), Error> {
+        let mut events = vec![Issue::create(
+            title.into(),
+            "Synthetic Kanri demo data.".into(),
+        )?];
+        if status != Status::Backlog {
+            events.push(IssueEvent::StatusChanged { status });
+        }
+        self.repository.append(id, 0, &events)?;
+        Ok(())
+    }
+
     pub fn edit(
         &self,
         id: &str,
