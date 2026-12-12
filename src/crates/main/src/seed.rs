@@ -1,5 +1,5 @@
-use kanri_command::CommandHandler;
-use kanri_domain::{Error, Status};
+use kanri_command::issue::IssueCommands;
+use kanri_domain::{Error, issue::Status};
 
 const FIXTURES: &[(Status, &str)] = &[
     (Status::Backlog, "Explore issue search"),
@@ -9,7 +9,7 @@ const FIXTURES: &[(Status, &str)] = &[
     (Status::Canceled, "Remove the duplicate proposal"),
 ];
 
-pub fn run(commands: &CommandHandler) -> Result<usize, Error> {
+pub fn run(commands: &IssueCommands) -> Result<usize, Error> {
     let mut created = 0;
     for (index, &(status, title)) in FIXTURES.iter().enumerate() {
         let id = format!("00000000-0000-4000-8000-{:012x}", index + 1);

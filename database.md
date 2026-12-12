@@ -1,6 +1,6 @@
 # Database schema
 
-Kanri uses one SQLite file. Commands write events to the source of truth; queries read the projected issue state. The database file and its contents are not included in this repository.
+Kanri uses one SQLite file. Commands write events to the source of truth; queries read projected state. The database file and its contents are not included in this repository.
 
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |
@@ -9,6 +9,8 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 | [`issue_projection_checkpoint`](#issue_projection_checkpoint) | The worker's last processed issue-event position | Yes |
 | [`project_events`](#project_events) | Project creation events | No; this is the source of truth |
 | [`project_views`](#project_views) | Current projects returned by queries | Yes |
+| [`comment_events`](#comment_events) | Comment posting events, separate from issue versions | No; this is the source of truth |
+| [`comment_views`](#comment_views) | Issue comments returned by queries | Yes |
 
 ## issue_events
 
@@ -60,5 +62,27 @@ One creation event per project in this phase.
 | `project_json` | TEXT | Required; projected ID, name, and key |
 
 A project-scoped issue keeps its project ID, number, and display key in its original `created` event. A unique index protects the pair of project ID and issue number; a second index supports key lookup in the read model. Unassigned events do not participate in these indexes.
+
+## comment_events
+
+One posting event per comment. The issue reference is checked against the issue
+creation event in the same write transaction.
+
+| Column | SQLite type | Constraint or purpose |
+| --- | --- | --- |
+| `position` | INTEGER | Auto-incrementing primary key |
+| `comment_id` | TEXT | Required, unique comment UUID |
+| `issue_id` | TEXT | Required; parent issue UUID |
+| `payload` | TEXT | Required; `comment_posted` JSON with body and creation time |
+
+## comment_views
+
+| Column | SQLite type | Constraint or purpose |
+| --- | --- | --- |
+| `comment_id` | TEXT | Primary key; matches the posting event |
+| `issue_id` | TEXT | Required; index prefix for issue-specific lists |
+| `body` | TEXT | Required; original comment body |
+| `created_at` | INTEGER | Required; server time in Unix milliseconds, ascending |
+| `posted_position` | INTEGER | Required, unique; breaks timestamp ties and tracks projection progress |
 
 See [sql/create.sql](sql/create.sql) for the schema, [architecture.md](architecture.md#sqlite-tables) for the data flow, and the [README](README.md#inspect-the-database) to inspect a local database.

@@ -1,3 +1,4 @@
+pub mod comment;
 pub mod project;
 
 use axum::{
@@ -7,18 +8,21 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use kanri_command::CommandHandler;
-use kanri_domain::{Error, Issue, ListIssues, Status};
-use kanri_query::QueryHandler;
+use kanri_command::issue::IssueCommands;
+use kanri_domain::{
+    Error,
+    issue::{Issue, ListIssues, Status},
+};
+use kanri_query::issue::IssueQueries;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
 struct AppState {
-    commands: CommandHandler,
-    queries: QueryHandler,
+    commands: IssueCommands,
+    queries: IssueQueries,
 }
 
-pub fn router(commands: CommandHandler, queries: QueryHandler) -> Router {
+pub fn router(commands: IssueCommands, queries: IssueQueries) -> Router {
     Router::new()
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/issues", get(list).post(create))

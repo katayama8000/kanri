@@ -49,13 +49,6 @@ impl ProjectEvent {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IssueAssignment {
-    pub project_id: String,
-    pub key: String,
-    pub number: u64,
-}
-
 pub trait ProjectRepository: Send + Sync {
     fn create_project(&self, id: &str, event: &ProjectEvent) -> Result<(), Error>;
 }

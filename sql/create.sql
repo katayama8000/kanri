@@ -44,3 +44,22 @@ WHERE version = 1 AND json_type(payload, '$.assignment') = 'object';
 CREATE UNIQUE INDEX IF NOT EXISTS issue_views_project_key
 ON issue_views(json_extract(issue_json, '$.key'))
 WHERE json_extract(issue_json, '$.key') IS NOT NULL;
+
+-- Comments are independent of the issue stream; only posting is supported for now.
+CREATE TABLE IF NOT EXISTS comment_events (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    comment_id TEXT NOT NULL UNIQUE,
+    issue_id TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS comment_views (
+    comment_id TEXT PRIMARY KEY,
+    issue_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    posted_position INTEGER NOT NULL UNIQUE
+);
+
+CREATE INDEX IF NOT EXISTS comment_views_issue_order
+ON comment_views(issue_id, created_at, posted_position);

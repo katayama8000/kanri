@@ -28,7 +28,12 @@ flowchart TD
     Infra --> Domain
 ```
 
-The domain owns the `IssueRepository` and `IssueReader` interfaces. The command and query handlers depend on those interfaces, not the SQLite adapter.
+Within `domain`, `command`, and `query`, look in `issue.rs`, `project.rs`, or
+`comment.rs` for the corresponding feature. Each crate root declares its modules;
+the domain also exposes the shared `Error` type.
+
+The domain defines its repository and reader interfaces next to the corresponding
+model. Command and query handlers use those interfaces, not the SQLite adapter.
 
 ## Write, project, read
 
@@ -74,7 +79,7 @@ A commit wakes the projection worker, and a periodic check picks up work if a wa
 
 ## SQLite tables
 
-The issue and project tables live in one file. The links below show how the projector uses the data, not SQL foreign keys.
+The issue, project, and comment tables live in one file. The links below show how the projector uses the data, not SQL foreign keys.
 
 ```mermaid
 flowchart LR
@@ -85,6 +90,20 @@ flowchart LR
 
 Project creation is stored in `project_events` and projected into `project_views`. When an issue is created in a project, the write transaction allocates its number and stores its key in the issue creation event.
 
+Comments have an independent event stream per comment, with one `comment_posted`
+event in this phase. Posting checks the issue exists and inserts the event in one
+SQLite transaction without changing the issue version.
+
+```mermaid
+flowchart LR
+    Post["Post comment"] --> Tx["Check issue exists and append comment event"]
+    IssueEvents["issue_events"] --> Tx
+    Tx --> CommentEvents["comment_events"]
+    CommentEvents --> CommentProjector["Project posted comments"]
+    CommentProjector --> CommentViews["comment_views"]
+    CommentViews --> List["List comments for an issue"]
+```
+
 See [database.md](database.md) for the table and column reference. For a local preview, see the [README](README.md#inspect-the-database).
 
 ## Recover and rebuild
@@ -94,8 +113,8 @@ flowchart TD
     Start["Open the SQLite database"] --> Mode{"Rebuild requested?"}
     Mode -- "No" --> CatchUp["Replay unprocessed events from the saved checkpoint"]
     CatchUp --> Serve["Start HTTP and the background worker"]
-    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue and project views and reset the issue checkpoint"]
-    Reset --> Replay["Replay both event logs from the beginning"]
+    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue, project, and comment views and reset the issue checkpoint"]
+    Reset --> Replay["Replay all event logs from the beginning"]
     Replay --> Stop["Exit after rebuilding the read model"]
     Log[("issue_events · source of truth")] -.-> CatchUp
     Log -.-> Replay

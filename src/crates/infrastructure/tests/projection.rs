@@ -1,6 +1,6 @@
 use kanri_domain::{
-    Error, Issue, IssueEvent, ListIssues, Status,
-    port::{IssueReader, IssueRepository},
+    Error,
+    issue::{Issue, IssueEvent, IssueReader, IssueRepository, ListIssues, Status},
 };
 use kanri_infrastructure::Sqlite;
 use std::{
@@ -330,4 +330,66 @@ fn project_numbers_are_unique_under_concurrent_writes_and_replay() {
         .key,
         "APP-5"
     );
+}
+
+#[test]
+fn comments_are_independent_of_issue_versions_and_rebuild_in_order() {
+    use kanri_domain::comment::{CommentEvent, CommentReader, CommentRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    let created = Issue::create("Original".into(), "".into()).unwrap();
+    db.append("a", 0, std::slice::from_ref(&created)).unwrap();
+    db.append("b", 0, &[created]).unwrap();
+    let post = |id, issue, body: &str, time| {
+        db.post_comment(id, issue, &CommentEvent::post(body.into(), time).unwrap())
+    };
+    assert!(matches!(
+        post("missing", "other", "No issue", 100),
+        Err(Error::NotFound)
+    ));
+    // The issue is committed but not projected yet; posting still succeeds.
+    post("later", "a", "Later", 200).unwrap();
+    post("first", "a", " First message ", 100).unwrap();
+    post("tie", "a", "Same millisecond", 100).unwrap();
+    post("different", "b", "On another issue", 100).unwrap();
+
+    db.append(
+        "a",
+        1,
+        &[IssueEvent::TitleChanged {
+            title: "Updated".into(),
+        }],
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    assert_eq!(db.get("a").unwrap().unwrap().version, 2);
+    let comments = db.list_comments("a", 100, 0).unwrap();
+    let ids: Vec<_> = comments.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["first", "tie", "later"]);
+    assert_eq!(comments[0].body, " First message ");
+    assert_eq!(db.list_comments("a", 1, 1).unwrap(), comments[1..2]);
+    assert_eq!(db.list_comments("b", 100, 0).unwrap().len(), 1);
+    assert!(matches!(
+        db.list_comments("other", 100, 0),
+        Err(Error::NotFound)
+    ));
+
+    drop(db);
+    let reopened = fixture.open();
+    reopened.rebuild().unwrap();
+    reopened.catch_up().unwrap();
+    assert_eq!(reopened.list_comments("a", 100, 0).unwrap(), comments);
+}
+
+#[test]
+fn comment_body_rejects_blank_and_over_limit_but_preserves_markdown() {
+    use kanri_domain::comment::CommentEvent;
+    assert!(CommentEvent::post(" \n \t".into(), 0).is_err());
+    assert!(CommentEvent::post("x".repeat(10_001), 0).is_err());
+    let body = "  - one\n\n  - two\n".to_owned();
+    let comment = CommentEvent::post(body.clone(), 123)
+        .unwrap()
+        .comment("c".into(), "i".into());
+    assert_eq!(comment.body, body);
+    assert_eq!(comment.created_at, 123);
 }

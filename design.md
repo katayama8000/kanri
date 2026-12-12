@@ -59,9 +59,27 @@ Issueは作成時にProject IDを指定できる。SQLiteの同じ書き込み�
 
 Project指定のない既存Issueはそのまま残し、Project別の一覧には含めない。既存Issueの移動・後付けは対象外。
 
+## Issueコメント
+
+CommentはIssueと別の集約ルートにする。Commentは自分のUUIDを持ち、Issueは `issue_id` で参照する。投稿でIssueのバージョンを更新しないため、タイトル編集とコメント投稿が同じバージョンを取り合わない。
+
+SQLiteファイルは分けない。書き込みトランザクションでIssueの作成イベントを確認し、`CommentPosted` を `comment_events` に追記する。ワーカーが `comment_views` に反映し、一覧は投稿時刻の昇順、同時刻ならイベント位置順で返す。再構築後も順番は変わらない。
+
+まずlocalhostで投稿と一覧だけを扱う。投稿者は認証導入時に新規コメントから記録する。編集、削除、メンションは対象外。
+
+## クレート内の配置
+
+`domain`、`command`、`query` は `issue.rs`、`project.rs`、`comment.rs` に揃える。永続化・読み取りの接続口は対応するドメインのモジュールに置き、実装は `infrastructure` に残す。
+
 ## SQLiteの確認
 
 テーブル構成は [database.md](database.md) に、データの流れは [architecture.md](architecture.md#sqlite-tables) に記載する。[READMEの確認コマンド](README.md#inspect-the-database) でIssueの現在値、イベント履歴、投影の進捗を読み取り専用で確認できる。
+
+## ローカルプレビュー
+
+HTML・CSS・素のJavaScriptで読み取り専用の画面を用意する。Axumから配信し、ProjectとIssueの一覧、Issueの説明とコメントは既存APIから取得する。正式なフロントエンドとは別で、書き込み操作や認証は追加しない。
+
+`make demo` は通常のDBと分けた `kanri-demo.sqlite3` にダミーデータを入れて起動する。固定IDでProject・Issue・Commentを通常のコマンド経由で作成し、再投入で重複や上書きが起きないようにする。
 
 ## 開発順序
 

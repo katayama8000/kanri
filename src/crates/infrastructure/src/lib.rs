@@ -1,9 +1,12 @@
+mod comment;
 mod project;
 
 use kanri_domain::{
-    Error, Issue, IssueEvent, IssuePage, ListIssues, Status,
-    port::{IssueReader, IssueRepository},
-    project::IssueAssignment,
+    Error,
+    issue::{
+        Issue, IssueAssignment, IssueEvent, IssuePage, IssueReader, IssueRepository, ListIssues,
+        Status,
+    },
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{
@@ -98,6 +101,7 @@ impl Sqlite {
     pub fn catch_up(&self) -> Result<(), Error> {
         self.project_new_projects()?;
         while self.project_batch()? != 0 {}
+        while self.project_comment_batch()? != 0 {}
         Ok(())
     }
 
@@ -106,6 +110,8 @@ impl Sqlite {
         let mut conn = self.connect()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        tx.execute("DELETE FROM comment_views", [])
             .map_err(storage)?;
         tx.execute("DELETE FROM project_views", [])
             .map_err(storage)?;

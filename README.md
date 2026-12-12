@@ -1,6 +1,6 @@
 # Kanri
 
-Kanri is a task tracker for teams. The current prototype supports issues and projects. It uses Rust, Axum, and SQLite.
+Kanri is a task tracker for teams. The current prototype supports issues, projects, and issue comments. It uses Rust, Axum, and SQLite.
 
 ## Quick start
 
@@ -16,6 +16,22 @@ The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3
 | --- | --- | --- |
 | `KANRI_ADDR` | `127.0.0.1:8080` | Listen address |
 | `KANRI_DB_PATH` | `kanri.sqlite3` | SQLite database path |
+
+## Browser preview
+
+```sh
+make demo
+```
+
+Open <http://127.0.0.1:8080/> on the same computer. The preview groups issues by
+status, filters by project, and opens an issue's description and comments. It is
+read-only and uses HTML, CSS, and plain JavaScript.
+
+Run `make seed` to insert two sample projects, ten issues, and four comments, or
+`make preview` to serve the demo database without inserting data. Running the
+seed again does not duplicate the sample records or overwrite edits. These
+targets use `kanri-demo.sqlite3`, separate from the normal database. Override
+`DEMO_ADDR` if port 8080 is busy, for example `make demo DEMO_ADDR=127.0.0.1:8081`.
 
 ## Issue API
 
@@ -80,6 +96,24 @@ curl -sS http://127.0.0.1:8080/issues/by-key/APP-1
 
 `GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Omit `project_id` to create an unassigned issue as before. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
 
+## Issue comments
+
+Use the issue UUID to post and list comments.
+
+```sh
+curl -sS http://127.0.0.1:8080/issues/ISSUE_ID/comments \
+  -H 'Content-Type: application/json' \
+  -d '{"body":"Search is ready for review."}'
+
+curl -sS 'http://127.0.0.1:8080/issues/ISSUE_ID/comments?limit=50&offset=0'
+```
+
+A post returns HTTP 201 with the comment ID, issue ID, body, and server timestamp
+(`created_at`, Unix milliseconds). Comments appear in the list after projection,
+oldest first. The body must be nonblank and at most 10,000 characters.
+Page size is 1 to 100 (default 50). Unknown issues return HTTP 404. This
+localhost prototype does not record an authenticated author yet.
+
 ## Inspect the database
 
 For the table schema and column descriptions, see [database.md](database.md).
@@ -95,7 +129,7 @@ The script sets SQLite to query-only mode. The output shows the latest 20 issues
 
 ## Rebuild the read model
 
-Stop the server, then run `cargo run -- rebuild` with the same database path. This replays the event log without modifying it.
+Stop the server, then run `cargo run -- rebuild` with the same database path. This rebuilds issue, project, and comment views without modifying their event logs.
 
 ## Roadmap
 

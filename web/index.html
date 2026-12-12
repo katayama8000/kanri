@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kanri · Issue preview</title>
+  <link rel="stylesheet" href="/preview/style.css">
+  <script src="/preview/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo" aria-hidden="true">K</span><div><strong>Kanri</strong><small>Local workspace</small></div></div>
+    <nav aria-label="Issue views">
+      <button id="all" class="nav active" aria-pressed="true"><span aria-hidden="true">◈</span> All issues</button>
+      <div class="nav-label">Projects</div>
+      <div id="projects"></div>
+    </nav>
+    <div class="sidebar-footer"><span class="online"></span> Local preview</div>
+  </aside>
+  <main>
+    <header><span>Workspace <span class="slash">/</span> <span id="crumb">All issues</span></span><span class="preview">PREVIEW</span></header>
+    <div class="layout">
+      <section class="list-panel" aria-labelledby="heading">
+        <div class="intro"><div class="eyebrow">WORKSPACE</div><h1 id="heading">All issues</h1><p>Track what’s planned, in motion, and done.</p></div>
+        <div class="toolbar">
+          <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Filter by title or key…" aria-label="Filter visible issues"></label>
+          <label class="filter"><span class="sr-only">Status</span><select id="status"><option value="">All statuses</option><option value="backlog">Backlog</option><option value="todo">Todo</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="canceled">Canceled</option></select></label>
+        </div>
+        <div id="notice" class="message" role="status">Loading issues…</div>
+        <div id="groups"></div>
+        <button id="more" class="more" hidden>Load more issues</button>
+      </section>
+      <section id="detail" class="detail" aria-label="Issue details" hidden>
+        <div class="detail-top"><span id="issue-key"></span><button id="close" aria-label="Close issue details">×</button></div>
+        <h2 id="issue-title"></h2>
+        <div id="issue-state"></div>
+        <div class="divider"></div>
+        <h3>Description</h3><p id="description" class="prose"></p>
+        <h3>Comments</h3><div id="comments" role="status"></div>
+        <button id="more-comments" class="more" hidden>Load more comments</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
