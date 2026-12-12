@@ -65,8 +65,12 @@ See [roadmap.md](roadmap.md) for the backend phases and deferred frontend work.
 
 ## Development
 
+[CI](.github/workflows/ci.yml) runs formatting, Clippy, and workspace tests on pull requests and pushes to `main`. The runner uses Rust 1.90.0 with `rustfmt` and `clippy`.
+
 ```sh
-cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
 
 See [architecture.md](architecture.md) for the diagrams and [design.md](design.md) for design decisions. Update the design notes in the same change whenever API behavior, domain rules, crate boundaries, or persistence change. Keep the README and other documentation in English; write only `design.md` in Japanese.
