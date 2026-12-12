@@ -1,0 +1,44 @@
+# Kanriの初期設計
+
+## 目的と対象
+
+タスク管理システムの試作として、まずはIssueの作成、編集、一覧・詳細だけでCQRSとイベントソーシングを試す。
+
+IssueのIDはUUID。状態は `open`、`in_progress`、`closed`。スナップショット、認証、プロジェクト、担当者、コメント、UIは初回の範囲外。
+
+## 構成
+
+[参照リポジトリ](https://github.com/katayama8000/axum-cqrs-rust) と同様に、API・コマンド・クエリ・ドメイン・インフラ・起動時の依存組み立てを別crateにする。MariaDBとRedisの代わりに、同じSQLiteファイル内の別テーブルを使う。
+
+| crate | 役割 |
+| --- | --- |
+| `api` | HTTPリクエスト・レスポンスとエラーの変換 |
+| `command` | Issueの作成・編集とイベントの追記 |
+| `query` | 読み取りモデルを使った一覧・詳細取得 |
+| `domain` | Issue、イベント、状態の再生、入出力の契約 |
+| `infrastructure` | SQLiteへの保存、読み取り、投影 |
+| `main` | 各crateの組み立てと投影処理の起動 |
+
+## 書き込みと読み取りの流れ
+
+詳しい依存関係と処理順は [architecture.md](architecture.md) の図を参照。
+
+- **書き込み**：イベントを再生してIssueを復元し、変更をイベントとして追記する。追記時にトランザクション内で版番号を再確認するため、同じ版を同時に編集すると片方は競合になる。
+- **投影**：コミット通知でバックグラウンド処理を起こし、進捗位置からイベントを読み取り、該当するIssueを再生する。読み取り用の表と進捗位置は同じトランザクションで更新する。通知は起床の合図にすぎず、定期走査と起動時の追いつきで通知漏れを拾う。
+- **読み取り**：一覧・詳細は読み取り用の表だけを参照する。書き込み成功の直後は、投影が追いつくまで古い版や404が返り得る。
+- **再構築**：イベントログが正本。サーバーを止めて `cargo run -- rebuild` を実行すると投影を作り直す。切断や中断の後は、次回起動時に続きから進む。
+
+```mermaid
+flowchart LR
+    API["Axum API"] --> Command["Command"]
+    API --> Query["Query"]
+    Command --> Domain["Issue aggregate"]
+    Command --> Events[("SQLite: issue_events")]
+    Events --> Projection["非同期 projection"]
+    Projection --> View[("SQLite: issue_views + checkpoint")]
+    Query --> View
+```
+
+## このファイルの更新
+
+APIの挙動、ドメインルール、依存関係、保存方式を変えるときは、実装と同じ変更で関連する節や図も更新する。現状と未実装の範囲を区別し、判断に必要な理由も短く残す。`design.md` だけ日本語で書き、`README.md` とほかの文書は英語で書く。

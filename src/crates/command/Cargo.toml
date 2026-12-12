@@ -1,0 +1,7 @@
+[package]
+name = "kanri-command"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kanri-domain = { path = "../domain" }

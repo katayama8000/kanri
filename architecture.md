@@ -1,0 +1,92 @@
+# Architecture
+
+Kanri is an issue tracker built with Rust, Axum, and SQLite. Commands append events; queries read a separate, derived model. Both use the same SQLite file.
+
+## Crate dependencies
+
+Arrows point from a crate to its dependency. The root binary calls `main`, which wires the HTTP router, handlers, and SQLite adapter together.
+
+```mermaid
+flowchart TD
+    Main["main · composition root"]
+    API["api · Axum routes"]
+    Command["command · writes"]
+    Query["query · reads"]
+    Infra["infrastructure · SQLite"]
+    Domain["domain · Issue, events, and ports"]
+
+    Main --> API
+    Main --> Command
+    Main --> Query
+    Main --> Infra
+    Main --> Domain
+    API --> Command
+    API --> Query
+    API --> Domain
+    Command --> Domain
+    Query --> Domain
+    Infra --> Domain
+```
+
+The domain owns the `IssueRepository` and `IssueReader` interfaces. The command and query handlers depend on those interfaces, not the SQLite adapter.
+
+## Write, project, read
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Axum API
+    participant W as Command handler
+    participant E as SQLite event log
+    participant P as Projection worker
+    participant V as SQLite read model
+    participant Q as Query handler
+
+    C->>A: POST /issues or PATCH /issues/{id}
+    A->>W: Create or edit issue
+    opt Edit an existing issue
+        W->>E: Load events and replay issue state
+    end
+    W->>E: Check expected version and append in one transaction
+    alt Version conflict
+        W-->>A: Conflict
+        A-->>C: 409 Conflict
+    else Write accepted
+        E-->>W: Committed version
+        W-->>A: Issue ID and version
+        A-->>C: 201 Created or 200 OK
+    end
+
+    Note over E,V: After a commit, independently of the HTTP response
+    P->>E: Read the next batch after the checkpoint
+    P->>E: Replay affected issue streams up to the batch boundary
+    P->>V: Update issue views and checkpoint atomically
+
+    C->>A: GET /issues or GET /issues/{id}
+    A->>Q: List or get issue
+    Q->>V: Read projected state only
+    V-->>Q: Current projection
+    Q-->>A: Issue data
+    A-->>C: Response
+```
+
+A commit wakes the projection worker, and a periodic check picks up work if a wake-up is missed. A successful write does not wait for projection, so a subsequent read can briefly return an older version or 404 for a newly created issue.
+
+## Recover and rebuild
+
+```mermaid
+flowchart TD
+    Start["Open the SQLite database"] --> Mode{"Rebuild requested?"}
+    Mode -- "No" --> CatchUp["Replay unprocessed events from the saved checkpoint"]
+    CatchUp --> Serve["Start HTTP and the background worker"]
+    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue views and reset the checkpoint"]
+    Reset --> Replay["Replay the event log from the beginning"]
+    Replay --> Stop["Exit after rebuilding the read model"]
+    Log[("issue_events · source of truth")] -.-> CatchUp
+    Log -.-> Replay
+```
+
+- `issue_events` is append-only in the application. Each issue has a monotonically increasing version.
+- `issue_views` and `issue_projection_checkpoint` are derived. A rebuild replaces them without changing the event log.
+
+See [README.md](README.md) for commands and [design.md](design.md) for design decisions.

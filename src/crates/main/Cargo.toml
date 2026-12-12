@@ -1,0 +1,13 @@
+[package]
+name = "kanri-main"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kanri-domain = { path = "../domain" }
+kanri-command = { path = "../command" }
+kanri-query = { path = "../query" }
+kanri-infrastructure = { path = "../infrastructure" }
+kanri-api = { path = "../api" }
+axum.workspace = true
+tokio.workspace = true

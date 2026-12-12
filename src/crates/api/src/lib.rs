@@ -1,0 +1,128 @@
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use kanri_command::CommandHandler;
+use kanri_domain::{Error, Issue, Status};
+use kanri_query::QueryHandler;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone)]
+struct AppState {
+    commands: CommandHandler,
+    queries: QueryHandler,
+}
+
+pub fn router(commands: CommandHandler, queries: QueryHandler) -> Router {
+    Router::new()
+        .route("/health", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/issues", get(list).post(create))
+        .route("/issues/{id}", get(show).patch(edit))
+        .with_state(AppState { commands, queries })
+}
+
+#[derive(Deserialize)]
+struct Create {
+    title: String,
+    #[serde(default)]
+    description: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    version: u64,
+    title: Option<String>,
+    description: Option<String>,
+    status: Option<Status>,
+}
+#[derive(Serialize)]
+struct Committed {
+    id: String,
+    version: u64,
+}
+#[derive(Deserialize)]
+struct Page {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+#[derive(Serialize)]
+struct Problem {
+    error: &'static str,
+}
+
+async fn create(
+    State(state): State<AppState>,
+    Json(input): Json<Create>,
+) -> Result<(StatusCode, Json<Committed>), ApiError> {
+    let id = uuid::Uuid::new_v4().to_string();
+    let response = blocking(move || {
+        let version = state.commands.create(&id, input.title, input.description)?;
+        Ok(Committed { id, version })
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(response)))
+}
+async fn edit(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<Edit>,
+) -> Result<Json<Committed>, ApiError> {
+    blocking(move || {
+        let version = state.commands.edit(
+            &id,
+            input.version,
+            input.title,
+            input.description,
+            input.status,
+        )?;
+        Ok(Committed { id, version })
+    })
+    .await
+    .map(Json)
+}
+async fn show(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Issue>, ApiError> {
+    blocking(move || state.queries.get(&id)).await.map(Json)
+}
+async fn list(
+    State(state): State<AppState>,
+    Query(page): Query<Page>,
+) -> Result<Json<Vec<Issue>>, ApiError> {
+    blocking(move || {
+        state
+            .queries
+            .list(page.limit.unwrap_or(50), page.offset.unwrap_or(0))
+    })
+    .await
+    .map(Json)
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| ApiError(Error::Storage(Box::new(e))))?
+        .map_err(ApiError)
+}
+
+struct ApiError(Error);
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, error) = match self.0 {
+            Error::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+            Error::NotFound => (StatusCode::NOT_FOUND, "issue not found"),
+            Error::Conflict => (StatusCode::CONFLICT, "issue version conflict"),
+            Error::Storage(error) => {
+                eprintln!("request storage error: {error}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "storage error")
+            }
+        };
+        (status, Json(Problem { error })).into_response()
+    }
+}

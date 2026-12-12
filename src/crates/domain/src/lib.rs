@@ -1,0 +1,173 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Open,
+    InProgress,
+    Closed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum IssueEvent {
+    Created { title: String, description: String },
+    TitleChanged { title: String },
+    DescriptionChanged { description: String },
+    StatusChanged { status: Status },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issue {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub status: Status,
+    pub version: u64,
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Invalid(&'static str),
+    NotFound,
+    Conflict,
+    Storage(Box<dyn std::error::Error + Send + Sync>),
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(message) => f.write_str(message),
+            Self::NotFound => f.write_str("issue not found"),
+            Self::Conflict => f.write_str("issue version conflict"),
+            Self::Storage(source) => write!(f, "storage error: {source}"),
+        }
+    }
+}
+impl std::error::Error for Error {}
+
+impl Issue {
+    pub fn create(title: String, description: String) -> Result<IssueEvent, Error> {
+        Ok(IssueEvent::Created {
+            title: valid_title(title)?,
+            description,
+        })
+    }
+
+    pub fn edit(
+        &self,
+        title: Option<String>,
+        description: Option<String>,
+        status: Option<Status>,
+    ) -> Result<Vec<IssueEvent>, Error> {
+        let mut events = Vec::new();
+        if let Some(title) = title {
+            let title = valid_title(title)?;
+            if title != self.title {
+                events.push(IssueEvent::TitleChanged { title });
+            }
+        }
+        if let Some(description) = description.filter(|value| *value != self.description) {
+            events.push(IssueEvent::DescriptionChanged { description });
+        }
+        if let Some(status) = status.filter(|value| *value != self.status) {
+            events.push(IssueEvent::StatusChanged { status });
+        }
+        Ok(events)
+    }
+
+    pub fn replay(id: String, events: Vec<IssueEvent>) -> Result<Option<Self>, Error> {
+        let mut iter = events.into_iter();
+        let Some(first) = iter.next() else {
+            return Ok(None);
+        };
+        let IssueEvent::Created { title, description } = first else {
+            return Err(Error::Invalid("issue stream must start with Created"));
+        };
+        let mut issue = Self {
+            id,
+            title,
+            description,
+            status: Status::Open,
+            version: 1,
+        };
+        for event in iter {
+            match event {
+                IssueEvent::TitleChanged { title } => issue.title = title,
+                IssueEvent::DescriptionChanged { description } => issue.description = description,
+                IssueEvent::StatusChanged { status } => issue.status = status,
+                IssueEvent::Created { .. } => {
+                    return Err(Error::Invalid("duplicate Created event"));
+                }
+            }
+            issue.version += 1;
+        }
+        Ok(Some(issue))
+    }
+}
+
+fn valid_title(title: String) -> Result<String, Error> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(Error::Invalid("title must contain 1 to 200 characters"));
+    }
+    Ok(title.to_owned())
+}
+
+pub mod port {
+    use super::{Error, Issue, IssueEvent};
+
+    pub trait IssueRepository: Send + Sync {
+        fn load(&self, id: &str) -> Result<Vec<IssueEvent>, Error>;
+        fn append(&self, id: &str, expected: u64, events: &[IssueEvent]) -> Result<u64, Error>;
+    }
+
+    pub trait IssueReader: Send + Sync {
+        fn get(&self, id: &str) -> Result<Option<Issue>, Error>;
+        fn list(&self, limit: u32, offset: u32) -> Result<Vec<Issue>, Error>;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn trims_title_and_replays_without_read_storage() {
+        let initial = Issue::create("  First  ".into(), "Notes".into()).unwrap();
+        let issue = Issue::replay("a".into(), vec![initial.clone()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(issue.title, "First");
+        assert_eq!(issue.status, Status::Open);
+        assert!(
+            issue
+                .edit(Some("First".into()), None, None)
+                .unwrap()
+                .is_empty()
+        );
+        let edited = issue
+            .edit(Some("Next".into()), None, Some(Status::Closed))
+            .unwrap();
+        let current = Issue::replay("a".into(), [vec![initial], edited].concat())
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.title, "Next");
+        assert_eq!(current.status, Status::Closed);
+        assert_eq!(current.version, 3);
+    }
+    #[test]
+    fn rejects_blank_titles_and_invalid_stream_start() {
+        assert!(matches!(
+            Issue::create(" \t".into(), "".into()),
+            Err(Error::Invalid(_))
+        ));
+        assert!(
+            Issue::replay(
+                "a".into(),
+                vec![IssueEvent::StatusChanged {
+                    status: Status::Closed
+                }]
+            )
+            .is_err()
+        );
+    }
+}
