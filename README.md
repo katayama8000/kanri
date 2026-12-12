@@ -42,6 +42,19 @@ curl -sS -X PATCH http://127.0.0.1:8080/issues/ISSUE_ID \
 
 Writes return the committed event stream version. A stale edit returns HTTP 409. A read immediately after a write may return an older version or HTTP 404 for a newly created issue. Poll until the read model reaches the returned version when you need to observe the change. The fixed workflow has five statuses: `backlog`, `todo`, `in_progress`, `done`, and `canceled`. New issues start in `backlog`. Older `open` and `closed` values are still accepted and are returned as `todo` and `done`.
 
+## Inspect the database
+
+For the table schema and column descriptions, see [database.md](database.md).
+
+After starting Kanri, run this from the repository root with the SQLite CLI:
+
+```sh
+db="${KANRI_DB_PATH:-kanri.sqlite3}"
+test -f "$db" && sqlite3 "$db" < sql/inspect.sql
+```
+
+The script sets SQLite to query-only mode. The output shows the latest 20 issues, the latest 20 events, and how many events the projector has not applied yet. If the database file does not exist, start Kanri first. If no issues have been created, the progress table still shows the current position.
+
 ## Rebuild the read model
 
 Stop the server, then run `cargo run -- rebuild` with the same database path. This replays the event log without modifying it.

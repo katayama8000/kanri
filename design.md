@@ -45,6 +45,10 @@ flowchart LR
     Query --> View
 ```
 
+## SQLiteの確認
+
+テーブル構成は [database.md](database.md) に、データの流れは [architecture.md](architecture.md#sqlite-tables) に記載する。[READMEの確認コマンド](README.md#inspect-the-database) でIssueの現在値、イベント履歴、投影の進捗を読み取り専用で確認できる。
+
 ## 開発順序
 
 フェーズと完了条件は [roadmap.md](roadmap.md) に記載する。先にバックエンドをHTTPで検証し、フロントエンドは主要な操作がAPIだけで通ってから着手する。

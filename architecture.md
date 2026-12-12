@@ -72,6 +72,19 @@ sequenceDiagram
 
 A commit wakes the projection worker, and a periodic check picks up work if a wake-up is missed. A successful write does not wait for projection, so a subsequent read can briefly return an older version or 404 for a newly created issue.
 
+## SQLite tables
+
+All three tables live in one file. The links below show how the projector uses the data, not SQL foreign keys.
+
+```mermaid
+flowchart LR
+    Events["issue_events<br/>position · issue_id · version · payload"] --> Projector["Replay changed issues"]
+    Projector --> Views["issue_views<br/>issue_id · created_position · issue_json"]
+    Projector --> Checkpoint["issue_projection_checkpoint<br/>id · position"]
+```
+
+See [database.md](database.md) for the table and column reference. For a local preview, see the [README](README.md#inspect-the-database).
+
 ## Recover and rebuild
 
 ```mermaid
