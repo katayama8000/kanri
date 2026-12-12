@@ -135,3 +135,49 @@ fn projection_advances_by_batch_and_does_not_show_later_events_early() {
     assert_eq!(db.project_batch().unwrap(), 2);
     assert_eq!(db.get("a").unwrap().unwrap().version, 130);
 }
+
+#[test]
+fn old_statuses_read_and_replay_without_rewriting_history() {
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    let conn = rusqlite::Connection::open(fixture.0.join("test.sqlite3")).unwrap();
+    let created = r#"{"type":"created","title":"Existing","description":""}"#;
+    for (id, old_status) in [("unfinished", "open"), ("completed", "closed")] {
+        conn.execute(
+            "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, 1, ?)",
+            rusqlite::params![id, created],
+        )
+        .unwrap();
+        let position = conn.last_insert_rowid();
+        let version = if old_status == "closed" {
+            conn.execute(
+                "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, 2, ?)",
+                rusqlite::params![id, r#"{"type":"status_changed","status":"closed"}"#],
+            )
+            .unwrap();
+            2
+        } else {
+            1
+        };
+        let view = serde_json::json!({"id":id,"title":"Existing","description":"","status":old_status,"version":version});
+        conn.execute(
+            "INSERT INTO issue_views(issue_id, issue_json, created_position) VALUES (?, ?, ?)",
+            rusqlite::params![id, view.to_string(), position],
+        )
+        .unwrap();
+    }
+    conn.execute("UPDATE issue_projection_checkpoint SET position = (SELECT MAX(position) FROM issue_events)", []).unwrap();
+    assert_eq!(db.get("unfinished").unwrap().unwrap().status, Status::Todo);
+    assert_eq!(db.get("completed").unwrap().unwrap().status, Status::Done);
+    db.rebuild().unwrap();
+    assert_eq!(db.get("unfinished").unwrap().unwrap().status, Status::Todo);
+    assert_eq!(db.get("completed").unwrap().unwrap().status, Status::Done);
+    let stored: String = conn
+        .query_row(
+            "SELECT payload FROM issue_events WHERE issue_id = 'unfinished'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, created);
+}

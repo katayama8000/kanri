@@ -4,7 +4,13 @@
 
 タスク管理システムの試作として、まずはIssueの作成、編集、一覧・詳細だけでCQRSとイベントソーシングを試す。
 
-IssueのIDはUUID。状態は `open`、`in_progress`、`closed`。スナップショット、認証、プロジェクト、担当者、コメント、UIは初回の範囲外。
+IssueのIDはUUID。スナップショット、認証、プロジェクト、担当者、コメント、UIは初回の範囲外。
+
+## Issueの状態
+
+状態は `backlog`（候補）、`todo`（着手待ち）、`in_progress`（進行中）、`done`（完了）、`canceled`（中止）の5つ。新規Issueは `backlog` で始まる。チーム別の設定や遷移制限は設けない。
+
+作成イベントには初期状態を記録する。旧形式の作成イベントに初期状態がなければ `todo` として再生し、旧名称の `open` と `closed` はそれぞれ `todo` と `done` として読む。過去のイベントは書き換えず、既存の読み取りモデルもそのまま読める。
 
 ## 構成
 
@@ -38,6 +44,10 @@ flowchart LR
     Projection --> View[("SQLite: issue_views + checkpoint")]
     Query --> View
 ```
+
+## 開発順序
+
+フェーズと完了条件は [roadmap.md](roadmap.md) に記載する。先にバックエンドをHTTPで検証し、フロントエンドは主要な操作がAPIだけで通ってから着手する。
 
 ## このファイルの更新
 

@@ -3,18 +3,38 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
-    Open,
+    Backlog,
+    #[serde(alias = "open")]
+    Todo,
     InProgress,
-    Closed,
+    #[serde(alias = "closed")]
+    Done,
+    Canceled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IssueEvent {
-    Created { title: String, description: String },
-    TitleChanged { title: String },
-    DescriptionChanged { description: String },
-    StatusChanged { status: Status },
+    Created {
+        title: String,
+        description: String,
+        #[serde(default = "legacy_created_status")]
+        initial_status: Status,
+    },
+    TitleChanged {
+        title: String,
+    },
+    DescriptionChanged {
+        description: String,
+    },
+    StatusChanged {
+        status: Status,
+    },
+}
+
+// Events written before the workflow change started in Open, now called Todo.
+fn legacy_created_status() -> Status {
+    Status::Todo
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +70,7 @@ impl Issue {
         Ok(IssueEvent::Created {
             title: valid_title(title)?,
             description,
+            initial_status: Status::Backlog,
         })
     }
 
@@ -80,14 +101,19 @@ impl Issue {
         let Some(first) = iter.next() else {
             return Ok(None);
         };
-        let IssueEvent::Created { title, description } = first else {
+        let IssueEvent::Created {
+            title,
+            description,
+            initial_status,
+        } = first
+        else {
             return Err(Error::Invalid("issue stream must start with Created"));
         };
         let mut issue = Self {
             id,
             title,
             description,
-            status: Status::Open,
+            status: initial_status,
             version: 1,
         };
         for event in iter {
@@ -137,7 +163,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(issue.title, "First");
-        assert_eq!(issue.status, Status::Open);
+        assert_eq!(issue.status, Status::Backlog);
         assert!(
             issue
                 .edit(Some("First".into()), None, None)
@@ -145,13 +171,13 @@ mod tests {
                 .is_empty()
         );
         let edited = issue
-            .edit(Some("Next".into()), None, Some(Status::Closed))
+            .edit(Some("Next".into()), None, Some(Status::Done))
             .unwrap();
         let current = Issue::replay("a".into(), [vec![initial], edited].concat())
             .unwrap()
             .unwrap();
         assert_eq!(current.title, "Next");
-        assert_eq!(current.status, Status::Closed);
+        assert_eq!(current.status, Status::Done);
         assert_eq!(current.version, 3);
     }
     #[test]
@@ -164,7 +190,7 @@ mod tests {
             Issue::replay(
                 "a".into(),
                 vec![IssueEvent::StatusChanged {
-                    status: Status::Closed
+                    status: Status::Done
                 }]
             )
             .is_err()
