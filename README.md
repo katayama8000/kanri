@@ -73,14 +73,4 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
-### Test coverage
-
-**56.6% line coverage** (245 of 433 lines), measured on December 12, 2026 at commit `90bddcc` with Rust 1.90.0 and `cargo-llvm-cov` 0.9.4. This is a snapshot of the automated workspace tests, not a live CI metric. The tests exercise the domain and SQLite adapter; they do not yet cover the HTTP handlers.
-
-To measure again, install [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and run:
-
-```sh
-cargo llvm-cov --workspace --locked --all-targets
-```
-
 See [architecture.md](architecture.md) for the diagrams and [design.md](design.md) for design decisions. Update the design notes in the same change whenever API behavior, domain rules, crate boundaries, or persistence change. Keep the README and other documentation in English; write only `design.md` in Japanese.
