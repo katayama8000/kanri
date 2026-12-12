@@ -1,3 +1,5 @@
+pub mod project;
+
 use kanri_domain::{Error, Issue, IssuePage, ListIssues, port::IssueReader};
 use std::sync::Arc;
 
@@ -11,6 +13,9 @@ impl QueryHandler {
     }
     pub fn get(&self, id: &str) -> Result<Issue, Error> {
         self.reader.get(id)?.ok_or(Error::NotFound)
+    }
+    pub fn get_by_key(&self, key: &str) -> Result<Issue, Error> {
+        self.reader.get_by_key(key)?.ok_or(Error::NotFound)
     }
     pub fn list(&self, request: ListIssues) -> Result<IssuePage, Error> {
         if !(1..=100).contains(&request.limit) {

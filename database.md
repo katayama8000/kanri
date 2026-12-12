@@ -6,7 +6,9 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 | --- | --- | --- |
 | [`issue_events`](#issue_events) | Append-only history written by commands | No; this is the source of truth |
 | [`issue_views`](#issue_views) | Current issues returned by list and detail queries | Yes |
-| [`issue_projection_checkpoint`](#issue_projection_checkpoint) | The worker's last processed event position | Yes |
+| [`issue_projection_checkpoint`](#issue_projection_checkpoint) | The worker's last processed issue-event position | Yes |
+| [`project_events`](#project_events) | Project creation events | No; this is the source of truth |
+| [`project_views`](#project_views) | Current projects returned by queries | Yes |
 
 ## issue_events
 
@@ -37,5 +39,26 @@ A single row that the worker updates in the same transaction as the read model.
 | --- | --- | --- |
 | `id` | INTEGER | Primary key; constrained to `1` |
 | `position` | INTEGER | Required and nonnegative; starts at `0` and tracks the last applied global event position |
+
+## project_events
+
+One creation event per project in this phase.
+
+| Column | SQLite type | Constraint or purpose |
+| --- | --- | --- |
+| `position` | INTEGER | Auto-incrementing primary key |
+| `project_id` | TEXT | Required, unique UUID |
+| `project_key` | TEXT | Required, unique uppercase key prefix |
+| `payload` | TEXT | Required; JSON creation event |
+
+## project_views
+
+| Column | SQLite type | Constraint or purpose |
+| --- | --- | --- |
+| `project_id` | TEXT | Primary key; matches the project event |
+| `created_position` | INTEGER | Required, unique; highest projected position is the worker's progress marker |
+| `project_json` | TEXT | Required; projected ID, name, and key |
+
+A project-scoped issue keeps its project ID, number, and display key in its original `created` event. A unique index protects the pair of project ID and issue number; a second index supports key lookup in the read model. Unassigned events do not participate in these indexes.
 
 See [sql/create.sql](sql/create.sql) for the schema, [architecture.md](architecture.md#sqlite-tables) for the data flow, and the [README](README.md#inspect-the-database) to inspect a local database.

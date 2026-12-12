@@ -1,4 +1,8 @@
-use kanri_domain::{Error, Issue, IssueEvent, Status, port::IssueRepository};
+pub mod project;
+
+use kanri_domain::{
+    Error, Issue, IssueEvent, Status, port::IssueRepository, project::IssueAssignment,
+};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -14,6 +18,17 @@ impl CommandHandler {
         self.repository
             .append(id, 0, &[Issue::create(title, description)?])
     }
+    pub fn create_in_project(
+        &self,
+        id: &str,
+        project_id: &str,
+        title: String,
+        description: String,
+    ) -> Result<IssueAssignment, Error> {
+        self.repository
+            .create_in_project(id, project_id, Issue::create(title, description)?)
+    }
+
     pub fn create_fixture(&self, id: &str, title: &str, status: Status) -> Result<(), Error> {
         let mut events = vec![Issue::create(
             title.into(),

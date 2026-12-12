@@ -74,7 +74,7 @@ A commit wakes the projection worker, and a periodic check picks up work if a wa
 
 ## SQLite tables
 
-All three tables live in one file. The links below show how the projector uses the data, not SQL foreign keys.
+The issue and project tables live in one file. The links below show how the projector uses the data, not SQL foreign keys.
 
 ```mermaid
 flowchart LR
@@ -82,6 +82,8 @@ flowchart LR
     Projector --> Views["issue_views<br/>issue_id · created_position · issue_json"]
     Projector --> Checkpoint["issue_projection_checkpoint<br/>id · position"]
 ```
+
+Project creation is stored in `project_events` and projected into `project_views`. When an issue is created in a project, the write transaction allocates its number and stores its key in the issue creation event.
 
 See [database.md](database.md) for the table and column reference. For a local preview, see the [README](README.md#inspect-the-database).
 
@@ -92,8 +94,8 @@ flowchart TD
     Start["Open the SQLite database"] --> Mode{"Rebuild requested?"}
     Mode -- "No" --> CatchUp["Replay unprocessed events from the saved checkpoint"]
     CatchUp --> Serve["Start HTTP and the background worker"]
-    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue views and reset the checkpoint"]
-    Reset --> Replay["Replay the event log from the beginning"]
+    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue and project views and reset the issue checkpoint"]
+    Reset --> Replay["Replay both event logs from the beginning"]
     Replay --> Stop["Exit after rebuilding the read model"]
     Log[("issue_events · source of truth")] -.-> CatchUp
     Log -.-> Replay

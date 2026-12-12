@@ -1,6 +1,9 @@
+mod project;
+
 use kanri_domain::{
     Error, Issue, IssueEvent, IssuePage, ListIssues, Status,
     port::{IssueReader, IssueRepository},
+    project::IssueAssignment,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{
@@ -93,6 +96,7 @@ impl Sqlite {
     }
 
     pub fn catch_up(&self) -> Result<(), Error> {
+        self.project_new_projects()?;
         while self.project_batch()? != 0 {}
         Ok(())
     }
@@ -102,6 +106,8 @@ impl Sqlite {
         let mut conn = self.connect()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        tx.execute("DELETE FROM project_views", [])
             .map_err(storage)?;
         tx.execute("DELETE FROM issue_views", []).map_err(storage)?;
         tx.execute(
@@ -147,6 +153,57 @@ impl IssueRepository for Sqlite {
         }
         Ok(version)
     }
+    fn create_in_project(
+        &self,
+        id: &str,
+        project_id: &str,
+        mut event: IssueEvent,
+    ) -> Result<IssueAssignment, Error> {
+        let IssueEvent::Created { assignment, .. } = &mut event else {
+            return Err(Error::Invalid("expected an issue creation event"));
+        };
+        let mut conn = self.connect()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let prefix = tx
+            .query_row(
+                "SELECT project_key FROM project_events WHERE project_id = ?",
+                [project_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(storage)?
+            .ok_or(Error::ProjectNotFound)?;
+        let last: u64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(json_extract(payload, '$.assignment.number')), 0)
+             FROM issue_events
+             WHERE version = 1 AND json_type(payload, '$.assignment') = 'object'
+               AND json_extract(payload, '$.assignment.project_id') = ?",
+                [project_id],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        let number = last
+            .checked_add(1)
+            .filter(|number| i64::try_from(*number).is_ok())
+            .ok_or_else(|| storage(std::io::Error::other("project issue number exhausted")))?;
+        let chosen = IssueAssignment {
+            project_id: project_id.to_owned(),
+            key: format!("{prefix}-{number}"),
+            number,
+        };
+        *assignment = Some(chosen.clone());
+        tx.execute(
+            "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, 1, ?)",
+            params![id, serde_json::to_string(&event).map_err(storage)?],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        (self.event_committed)();
+        Ok(chosen)
+    }
 }
 
 impl IssueReader for Sqlite {
@@ -156,6 +213,19 @@ impl IssueReader for Sqlite {
             .query_row(
                 "SELECT issue_json FROM issue_views WHERE issue_id = ?",
                 [id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        data.map(|value| serde_json::from_str(&value).map_err(storage))
+            .transpose()
+    }
+    fn get_by_key(&self, key: &str) -> Result<Option<Issue>, Error> {
+        let data = self
+            .connect()?
+            .query_row(
+                "SELECT issue_json FROM issue_views WHERE json_extract(issue_json, '$.key') = ?",
+                [key],
                 |row| row.get::<_, String>(0),
             )
             .optional()
@@ -177,6 +247,7 @@ impl IssueReader for Sqlite {
                        ELSE json_extract(issue_json, '$.status')
                    END
                ) = ?2)
+               AND (?5 IS NULL OR json_extract(issue_json, '$.project_id') = ?5)
              ORDER BY created_position DESC LIMIT ?3 OFFSET ?4",
             )
             .map_err(storage)?;
@@ -186,7 +257,8 @@ impl IssueReader for Sqlite {
                     request.cursor,
                     status,
                     i64::from(request.limit) + 1,
-                    request.offset.unwrap_or(0)
+                    request.offset.unwrap_or(0),
+                    request.project_id
                 ],
                 |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
             )

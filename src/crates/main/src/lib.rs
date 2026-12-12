@@ -1,8 +1,8 @@
 mod seed;
 
-use kanri_command::CommandHandler;
+use kanri_command::{CommandHandler, project::ProjectCommands};
 use kanri_infrastructure::Sqlite;
-use kanri_query::QueryHandler;
+use kanri_query::{QueryHandler, project::ProjectQueries};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
@@ -19,7 +19,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let db = Sqlite::open(path, move || notify.notify_one())?;
     if action == Some("rebuild") {
         db.rebuild()?;
-        println!("Issue read model rebuilt from the event log.");
+        println!("Issue and project read models rebuilt from the event logs.");
         return Ok(());
     }
     if action == Some("seed") {
@@ -41,7 +41,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     let repo = Arc::new(db.clone());
-    let app = kanri_api::router(CommandHandler::new(repo.clone()), QueryHandler::new(repo));
+    let app = kanri_api::router(
+        CommandHandler::new(repo.clone()),
+        QueryHandler::new(repo.clone()),
+    )
+    .merge(kanri_api::project::router(
+        ProjectCommands::new(repo.clone()),
+        ProjectQueries::new(repo),
+    ));
     tokio::spawn(async move {
         loop {
             tokio::select! {

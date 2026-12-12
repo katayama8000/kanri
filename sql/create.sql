@@ -20,3 +20,27 @@ CREATE TABLE IF NOT EXISTS issue_projection_checkpoint (
 );
 
 INSERT OR IGNORE INTO issue_projection_checkpoint(id, position) VALUES (1, 0);
+
+-- This phase has one event per project: creation.
+CREATE TABLE IF NOT EXISTS project_events (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL UNIQUE,
+    project_key TEXT NOT NULL UNIQUE,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_views (
+    project_id TEXT PRIMARY KEY,
+    created_position INTEGER NOT NULL UNIQUE,
+    project_json TEXT NOT NULL
+);
+
+-- Older issue creation events have no assignment and are not indexed here.
+CREATE UNIQUE INDEX IF NOT EXISTS issue_events_project_number
+ON issue_events(json_extract(payload, '$.assignment.project_id'),
+                json_extract(payload, '$.assignment.number'))
+WHERE version = 1 AND json_type(payload, '$.assignment') = 'object';
+
+CREATE UNIQUE INDEX IF NOT EXISTS issue_views_project_key
+ON issue_views(json_extract(issue_json, '$.key'))
+WHERE json_extract(issue_json, '$.key') IS NOT NULL;

@@ -1,3 +1,5 @@
+pub mod project;
+
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -21,6 +23,7 @@ pub fn router(commands: CommandHandler, queries: QueryHandler) -> Router {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/issues", get(list).post(create))
         .route("/issues/{id}", get(show).patch(edit))
+        .route("/issues/by-key/{key}", get(show_by_key))
         .with_state(AppState { commands, queries })
 }
 
@@ -29,6 +32,7 @@ struct Create {
     title: String,
     #[serde(default)]
     description: String,
+    project_id: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,6 +46,8 @@ struct Edit {
 struct Committed {
     id: String,
     version: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
 }
 #[derive(Deserialize)]
 struct Page {
@@ -49,6 +55,7 @@ struct Page {
     offset: Option<u32>,
     cursor: Option<i64>,
     status: Option<Status>,
+    project_id: Option<String>,
 }
 #[derive(Serialize)]
 struct Problem {
@@ -61,8 +68,25 @@ async fn create(
 ) -> Result<(StatusCode, Json<Committed>), ApiError> {
     let id = uuid::Uuid::new_v4().to_string();
     let response = blocking(move || {
+        if let Some(project_id) = input.project_id {
+            let assignment = state.commands.create_in_project(
+                &id,
+                &project_id,
+                input.title,
+                input.description,
+            )?;
+            return Ok(Committed {
+                id,
+                version: 1,
+                key: Some(assignment.key),
+            });
+        }
         let version = state.commands.create(&id, input.title, input.description)?;
-        Ok(Committed { id, version })
+        Ok(Committed {
+            id,
+            version,
+            key: None,
+        })
     })
     .await?;
     Ok((StatusCode::CREATED, Json(response)))
@@ -80,7 +104,11 @@ async fn edit(
             input.description,
             input.status,
         )?;
-        Ok(Committed { id, version })
+        Ok(Committed {
+            id,
+            version,
+            key: None,
+        })
     })
     .await
     .map(Json)
@@ -91,6 +119,15 @@ async fn show(
 ) -> Result<Json<Issue>, ApiError> {
     blocking(move || state.queries.get(&id)).await.map(Json)
 }
+async fn show_by_key(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+) -> Result<Json<Issue>, ApiError> {
+    blocking(move || state.queries.get_by_key(&key.to_ascii_uppercase()))
+        .await
+        .map(Json)
+}
+
 async fn list(
     State(state): State<AppState>,
     Query(page): Query<Page>,
@@ -101,6 +138,7 @@ async fn list(
             offset: page.offset,
             cursor: page.cursor,
             status: page.status,
+            project_id: page.project_id,
         })
     })
     .await?;
@@ -127,6 +165,8 @@ impl IntoResponse for ApiError {
             Error::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Error::NotFound => (StatusCode::NOT_FOUND, "issue not found"),
             Error::Conflict => (StatusCode::CONFLICT, "issue version conflict"),
+            Error::ProjectNotFound => (StatusCode::NOT_FOUND, "project not found"),
+            Error::ProjectKeyConflict => (StatusCode::CONFLICT, "project key already exists"),
             Error::Storage(error) => {
                 eprintln!("request storage error: {error}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "storage error")

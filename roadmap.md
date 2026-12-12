@@ -6,8 +6,8 @@ Build and verify the backend first. Keep each phase small enough to exercise ove
 | --- | --- | --- |
 | 0 | Issue API and event-sourced storage | Complete |
 | 1 | List and filter issues reliably | Complete |
-| 2 | Organize issues into projects | Next |
-| 3 | Support small-team collaboration | Planned |
+| 2 | Organize issues into projects | Complete |
+| 3 | Support small-team collaboration | Next |
 | 4 | Build the first frontend | Deferred |
 
 ## Phase 0: Issue API and storage
@@ -27,16 +27,17 @@ Done when the flow can be reproduced from the terminal and new issues inserted b
 
 ## Phase 2: Projects
 
-- [ ] Add project creation, listing, and retrieval. Let an issue belong to a project.
-- [ ] Add project-scoped issue lists and readable, project-scoped issue keys. Keep UUIDs as internal IDs.
-- [ ] Decide how pre-project issues are represented before changing the existing event schema. Defer moving issues between projects.
+- [x] Add project creation, listing, and retrieval. Let an issue belong to a project.
+- [x] Add project-scoped issue lists and readable, project-scoped issue keys. Keep UUIDs as internal IDs.
+- [x] Decide how pre-project issues are represented before changing the existing event schema. Defer moving issues between projects.
 
 Done when two projects can each create and list their own issues, concurrent creates cannot reuse a key, and replay preserves project membership and issue keys.
 
 ## Phase 3: Collaboration
 
 - [ ] Add authentication and project access checks before making the API available beyond localhost.
-- [ ] Add assignees, comments, and an issue activity timeline. Expose meaningful activity, not raw storage events.
+- [ ] Add issue assignees and an activity timeline. Expose meaningful activity, not raw storage events.
+- [ ] Add issue comments: authenticated project members can post and list comments on an issue. Store the author, body, and timestamp; list in chronological order. Defer editing, deletion, and mentions.
 - [ ] Add titles-only search and assignee filtering when there is enough data to test them usefully.
 
 Done when two users can collaborate on a shared issue and a user without project access cannot read or change it.

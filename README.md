@@ -1,6 +1,6 @@
 # Kanri
 
-Kanri is a task tracker for teams. The current prototype supports creating, editing, listing, and viewing issues. It uses Rust, Axum, and SQLite.
+Kanri is a task tracker for teams. The current prototype supports issues and projects. It uses Rust, Axum, and SQLite.
 
 ## Quick start
 
@@ -59,6 +59,26 @@ cargo run -- seed
 ```
 
 This adds one synthetic issue per status to the configured database. Running it again does not duplicate or overwrite existing issues.
+
+## Projects
+
+Projects have a UUID and a unique key. A key begins with an ASCII letter, has 2 to 10 letters or digits, and is normalized to uppercase. Names and keys cannot be changed in this phase.
+
+```sh
+curl -sS http://127.0.0.1:8080/projects \
+  -H 'Content-Type: application/json' \
+  -d '{"key":"APP","name":"Application"}'
+
+# Replace PROJECT_ID with the returned id.
+curl -sS http://127.0.0.1:8080/projects/PROJECT_ID
+curl -sS http://127.0.0.1:8080/issues \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Add search","project_id":"PROJECT_ID"}'
+curl -sS 'http://127.0.0.1:8080/issues?project_id=PROJECT_ID'
+curl -sS http://127.0.0.1:8080/issues/by-key/APP-1
+```
+
+`GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Omit `project_id` to create an unassigned issue as before. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
 
 ## Inspect the database
 

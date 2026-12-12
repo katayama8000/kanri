@@ -188,6 +188,7 @@ fn list_request() -> ListIssues {
         offset: None,
         cursor: None,
         status: None,
+        project_id: None,
     }
 }
 
@@ -216,7 +217,7 @@ fn filtered_cursor_ignores_newer_issues_inserted_between_pages() {
         status: Some(Status::Backlog),
         ..list_request()
     };
-    let first = db.list(request).unwrap();
+    let first = db.list(request.clone()).unwrap();
     assert_eq!(first.issues[0].id, "newer");
     assert!(first.next_cursor.is_some());
     db.append(
@@ -258,4 +259,75 @@ fn filtered_cursor_ignores_newer_issues_inserted_between_pages() {
         })
         .unwrap();
     assert!(pending.issues.iter().all(|issue| issue.id != "older"));
+}
+
+#[test]
+fn project_numbers_are_unique_under_concurrent_writes_and_replay() {
+    use kanri_domain::project::{ProjectEvent, ProjectReader, ProjectRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    let app = ProjectEvent::create("app".into(), "Application".into()).unwrap();
+    db.create_project("p1", &app).unwrap();
+    assert!(matches!(
+        db.create_project("duplicate", &app),
+        Err(Error::ProjectKeyConflict)
+    ));
+    let ops = ProjectEvent::create("OPS".into(), "Operations".into()).unwrap();
+    db.create_project("p2", &ops).unwrap();
+
+    let start = Arc::new(Barrier::new(4));
+    let jobs: Vec<_> = (1..=4)
+        .map(|n| {
+            let db = db.clone();
+            let start = start.clone();
+            std::thread::spawn(move || {
+                let id = format!("issue-{n}");
+                start.wait();
+                db.create_in_project(&id, "p1", Issue::create(id.clone(), String::new()).unwrap())
+                    .unwrap()
+                    .key
+            })
+        })
+        .collect();
+    let mut keys: Vec<_> = jobs.into_iter().map(|job| job.join().unwrap()).collect();
+    keys.sort();
+    assert_eq!(keys, ["APP-1", "APP-2", "APP-3", "APP-4"]);
+    let one = Issue::create("Other".into(), String::new()).unwrap();
+    assert_eq!(
+        db.create_in_project("other", "p2", one.clone())
+            .unwrap()
+            .key,
+        "OPS-1"
+    );
+    assert!(matches!(
+        db.create_in_project("missing", "absent", one),
+        Err(Error::ProjectNotFound)
+    ));
+    db.catch_up().unwrap();
+    let expected = db.get_by_key("APP-1").unwrap().unwrap();
+    assert_eq!(expected.project_id.as_deref(), Some("p1"));
+    assert_eq!(
+        db.list(ListIssues {
+            project_id: Some("p1".into()),
+            ..list_request()
+        })
+        .unwrap()
+        .issues
+        .len(),
+        4
+    );
+    db.rebuild().unwrap();
+    assert_eq!(db.get_by_key("APP-1").unwrap().unwrap(), expected);
+    assert_eq!(db.get_project("p1").unwrap().unwrap().name, "Application");
+    assert_eq!(db.list_projects(10, 0).unwrap().len(), 2);
+    assert_eq!(
+        db.create_in_project(
+            "later",
+            "p1",
+            Issue::create("Later".into(), String::new()).unwrap()
+        )
+        .unwrap()
+        .key,
+        "APP-5"
+    );
 }

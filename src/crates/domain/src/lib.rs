@@ -1,3 +1,6 @@
+pub mod project;
+
+use project::IssueAssignment;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +23,8 @@ pub enum IssueEvent {
         description: String,
         #[serde(default = "legacy_created_status")]
         initial_status: Status,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        assignment: Option<IssueAssignment>,
     },
     TitleChanged {
         title: String,
@@ -44,6 +49,10 @@ pub struct Issue {
     pub description: String,
     pub status: Status,
     pub version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Debug)]
@@ -51,6 +60,8 @@ pub enum Error {
     Invalid(&'static str),
     NotFound,
     Conflict,
+    ProjectNotFound,
+    ProjectKeyConflict,
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 impl std::fmt::Display for Error {
@@ -59,6 +70,8 @@ impl std::fmt::Display for Error {
             Self::Invalid(message) => f.write_str(message),
             Self::NotFound => f.write_str("issue not found"),
             Self::Conflict => f.write_str("issue version conflict"),
+            Self::ProjectNotFound => f.write_str("project not found"),
+            Self::ProjectKeyConflict => f.write_str("project key already exists"),
             Self::Storage(source) => write!(f, "storage error: {source}"),
         }
     }
@@ -71,6 +84,7 @@ impl Issue {
             title: valid_title(title)?,
             description,
             initial_status: Status::Backlog,
+            assignment: None,
         })
     }
 
@@ -105,6 +119,7 @@ impl Issue {
             title,
             description,
             initial_status,
+            assignment,
         } = first
         else {
             return Err(Error::Invalid("issue stream must start with Created"));
@@ -115,6 +130,8 @@ impl Issue {
             description,
             status: initial_status,
             version: 1,
+            project_id: assignment.as_ref().map(|a| a.project_id.clone()),
+            key: assignment.map(|a| a.key),
         };
         for event in iter {
             match event {
@@ -139,12 +156,13 @@ fn valid_title(title: String) -> Result<String, Error> {
     Ok(title.to_owned())
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ListIssues {
     pub limit: u32,
     pub offset: Option<u32>,
     pub cursor: Option<i64>,
     pub status: Option<Status>,
+    pub project_id: Option<String>,
 }
 
 #[derive(Debug)]
@@ -166,15 +184,22 @@ impl Status {
 }
 
 pub mod port {
-    use super::{Error, Issue, IssueEvent, IssuePage, ListIssues};
+    use super::{Error, Issue, IssueAssignment, IssueEvent, IssuePage, ListIssues};
 
     pub trait IssueRepository: Send + Sync {
         fn load(&self, id: &str) -> Result<Vec<IssueEvent>, Error>;
         fn append(&self, id: &str, expected: u64, events: &[IssueEvent]) -> Result<u64, Error>;
+        fn create_in_project(
+            &self,
+            id: &str,
+            project_id: &str,
+            event: IssueEvent,
+        ) -> Result<IssueAssignment, Error>;
     }
 
     pub trait IssueReader: Send + Sync {
         fn get(&self, id: &str) -> Result<Option<Issue>, Error>;
+        fn get_by_key(&self, key: &str) -> Result<Option<Issue>, Error>;
         fn list(&self, request: ListIssues) -> Result<IssuePage, Error>;
     }
 }
