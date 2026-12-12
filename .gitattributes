@@ -1,0 +1,8 @@
+# Include these formats in GitHub's language statistics.
+*.md linguist-language=Markdown linguist-detectable -linguist-documentation
+*.sql linguist-language=SQL linguist-detectable
+*.toml linguist-language=TOML linguist-detectable
+
+# Keep generated lockfile and local database artifacts out of the statistics.
+Cargo.lock -linguist-detectable
+*.sqlite* binary -linguist-detectable
