@@ -66,3 +66,8 @@ ON comment_views(issue_id, created_at, posted_position);
 
 CREATE INDEX IF NOT EXISTS issue_views_parent_position
 ON issue_views(json_extract(issue_json, '$.parent_id'), created_position DESC);
+
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 100)
+);

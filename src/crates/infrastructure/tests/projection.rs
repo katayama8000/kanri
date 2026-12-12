@@ -483,3 +483,39 @@ fn subtasks_inherit_project_and_replay_without_changing_the_parent() {
         Some("parent")
     );
 }
+
+#[test]
+fn assignee_changes_validate_users_and_replay_without_touching_user_records() {
+    use kanri_domain::user::{User, UserReader, UserRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    db.append("i", 0, &[Issue::create("Issue".into(), "".into()).unwrap()])
+        .unwrap();
+    let assign = |user_id: Option<&str>| IssueEvent::AssigneeChanged {
+        assignee_id: user_id.map(str::to_owned),
+    };
+    assert!(matches!(
+        db.append("i", 1, &[assign(Some("missing"))]),
+        Err(Error::UserNotFound)
+    ));
+    assert_eq!(db.load("i").unwrap().len(), 1);
+    db.insert_user(&User::create("a".into(), "Alex").unwrap())
+        .unwrap();
+    db.insert_user(&User::create("b".into(), "Alex").unwrap())
+        .unwrap();
+    assert_eq!(db.list_users(1, 1).unwrap()[0].id, "b");
+    assert_eq!(db.append("i", 1, &[assign(Some("a"))]).unwrap(), 2);
+    assert!(matches!(
+        db.append("i", 1, &[assign(Some("b"))]),
+        Err(Error::Conflict)
+    ));
+    db.rebuild().unwrap();
+    let issue = db.get("i").unwrap().unwrap();
+    assert_eq!(issue.assignee_id.as_deref(), Some("a"));
+    assert!(issue.change_assignee(Some("a".into())).is_empty());
+    db.append("i", issue.version, &issue.change_assignee(None))
+        .unwrap();
+    db.rebuild().unwrap();
+    assert!(db.get("i").unwrap().unwrap().assignee_id.is_none());
+    assert_eq!(db.get_user("a").unwrap().unwrap().display_name, "Alex");
+}

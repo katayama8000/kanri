@@ -84,6 +84,21 @@ impl IssueRepository for Sqlite {
             return Err(Error::Conflict);
         }
         for event in events {
+            if let IssueEvent::AssigneeChanged {
+                assignee_id: Some(user_id),
+            } = event
+            {
+                let exists: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)",
+                        [user_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(storage)?;
+                if !exists {
+                    return Err(Error::UserNotFound);
+                }
+            }
             version += 1;
             tx.execute(
                 "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, ?, ?)",

@@ -158,6 +158,7 @@ function openIssue(issue, button) {
   subtaskCursor = null;
   if (!issue.parent_id) loadSubtasks(issue.id, run);
   loadComments(issue.id, run);
+  loadAssignee(issue.id, run);
 }
 async function loadComments(id, run) {
   const more = byId("more-comments");
@@ -255,6 +256,77 @@ async function postSubtask(event) {
   }
 }
 
+let assigneeIssue = null;
+async function availableUsers() {
+  const users = [];
+  for (let offset = 0;; offset += 100) {
+    const { data } = await request("/users?limit=100&offset=" + offset);
+    users.push(...data);
+    if (data.length < 100) return users;
+  }
+}
+
+async function loadAssignee(id, run, message = "") {
+  const select = byId("assignee");
+  const notice = byId("assignee-notice");
+  assigneeIssue = null;
+  select.disabled = true;
+  byId("assignee-save").disabled = true;
+  select.replaceChildren(node("option", "", "Loading…"));
+  notice.textContent = "";
+  try {
+    const [{ data: issue }, users] = await Promise.all([
+      request("/issues/" + encodeURIComponent(id)), availableUsers(),
+    ]);
+    if (run !== detailRun) return;
+    const unassigned = node("option", "", "Unassigned");
+    unassigned.value = "";
+    select.replaceChildren(unassigned);
+    const counts = new Map();
+    for (const user of users) counts.set(user.display_name, (counts.get(user.display_name) ?? 0) + 1);
+    for (const user of users) {
+      const suffix = counts.get(user.display_name) > 1 ? " (" + user.id.slice(-8) + ")" : "";
+      const option = node("option", "", user.display_name + suffix);
+      option.value = user.id;
+      select.append(option);
+    }
+    select.value = issue.assignee_id ?? "";
+    assigneeIssue = issue;
+    select.disabled = users.length === 0;
+    notice.textContent = message || (users.length ? "" : "No local users. Run make seed for demo users.");
+  } catch {
+    if (run === detailRun) notice.textContent = "Could not load assignees.";
+  }
+}
+
+async function saveAssignee(event) {
+  event.preventDefault();
+  if (!assigneeIssue || assigneeIssue.id !== selected) return;
+  const id = selected, version = assigneeIssue.version, run = detailRun;
+  const select = byId("assignee"), save = byId("assignee-save"), notice = byId("assignee-notice");
+  const userId = select.value || null;
+  save.disabled = true;
+  select.disabled = true;
+  notice.textContent = "Saving…";
+  try {
+    const { data } = await request("/issues/" + encodeURIComponent(id) + "/assignee", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version, user_id: userId }),
+    });
+    if (run !== detailRun) return;
+    assigneeIssue = { ...assigneeIssue, assignee_id: userId, version: data.version };
+    notice.textContent = userId ? "Assignee saved." : "Assignee cleared.";
+    select.disabled = false;
+  } catch (error) {
+    if (run !== detailRun) return;
+    if (error.status === 409) {
+      await loadAssignee(id, run, "The issue changed elsewhere. Review the current assignee and try again.");
+    } else {
+      notice.textContent = "Could not confirm the change. Reopen the issue to refresh.";
+    }
+  }
+}
+
 byId("all").addEventListener("click", () => setProject(null, "All issues", byId("all")));
 byId("search").addEventListener("input", renderIssues);
 byId("status").addEventListener("change", () => { closeIssue(); loadIssues(); });
@@ -262,6 +334,12 @@ byId("more").addEventListener("click", () => loadIssues(true));
 byId("more-comments").addEventListener("click", () => { if (selected) loadComments(selected, detailRun); });
 byId("subtask-form").addEventListener("submit", postSubtask);
 byId("more-subtasks").addEventListener("click", () => { if (selected && subtaskCursor) loadSubtasks(selected, detailRun, true); });
+byId("assignee-form").addEventListener("submit", saveAssignee);
+byId("assignee").addEventListener("change", () => {
+  if (!assigneeIssue || assigneeIssue.id !== selected) return;
+  const value = byId("assignee").value || null;
+  byId("assignee-save").disabled = value === (assigneeIssue.assignee_id ?? null);
+});
 byId("close").addEventListener("click", () => closeIssue(true));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && selected && event.target.closest("#detail")) closeIssue(true);

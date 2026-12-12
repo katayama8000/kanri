@@ -4,6 +4,7 @@ use kanri_domain::{
     comment::CommentReader,
     issue::{IssueRepository, Status},
     project::ProjectReader,
+    user::UserReader,
 };
 use kanri_infrastructure::Sqlite;
 use std::sync::Arc;
@@ -85,13 +86,23 @@ fn fixture_id(group: u8, index: usize) -> String {
     format!("00000000-0000-4000-80{group:02x}-{:012x}", index + 1)
 }
 
-pub fn run(db: &Sqlite) -> Result<(usize, usize, usize), Error> {
+pub fn run(db: &Sqlite) -> Result<(usize, usize, usize, usize), Error> {
     db.catch_up()?;
     let repo = Arc::new(db.clone());
     let projects = ProjectCommands::new(repo.clone());
     let issues = IssueCommands::new(repo.clone());
     let comments = CommentCommands::new(repo);
-    let mut created = (0, 0, 0);
+    let mut created = (0, 0, 0, 0);
+    for (i, name) in ["Alex Morgan", "Jamie Chen", "Sam Rivera"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = fixture_id(4, i);
+        if db.get_user(&id)?.is_none() {
+            kanri_command::user::create_user(db, id, name)?;
+            created.3 += 1;
+        }
+    }
     for (i, &(key, name)) in PROJECTS.iter().enumerate() {
         let id = fixture_id(1, i);
         if db.get_project(&id)?.is_none() {
@@ -108,8 +119,12 @@ pub fn run(db: &Sqlite) -> Result<(usize, usize, usize), Error> {
                 title.into(),
                 description.into(),
             )?;
+            let mut version = 1;
             if status != Status::Backlog {
-                issues.edit(&id, 1, None, None, Some(status))?;
+                version = issues.edit(&id, version, None, None, Some(status))?;
+            }
+            if i < 2 {
+                issues.set_assignee(&id, version, Some(fixture_id(4, i)))?;
             }
             created.1 += 1;
         }

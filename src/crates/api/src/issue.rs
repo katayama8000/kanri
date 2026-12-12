@@ -3,7 +3,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode},
-    routing::get,
+    routing::{get, put},
 };
 use kanri_command::issue::IssueCommands;
 use kanri_domain::issue::{Issue, ListIssues, Status};
@@ -21,6 +21,7 @@ pub fn router(commands: IssueCommands, queries: IssueQueries) -> Router {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/issues", get(list).post(create))
         .route("/issues/{id}", get(show).patch(edit))
+        .route("/issues/{id}/assignee", put(set_assignee))
         .route(
             "/issues/{id}/subtasks",
             get(list_subtasks).post(create_subtask),
@@ -44,6 +45,14 @@ struct Edit {
     description: Option<String>,
     status: Option<Status>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetAssignee {
+    version: u64,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    user_id: Option<String>,
+}
+
 #[derive(Serialize)]
 struct Committed {
     id: String,
@@ -118,6 +127,25 @@ async fn edit(
     .await
     .map(Json)
 }
+async fn set_assignee(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<SetAssignee>,
+) -> Result<Json<Committed>, ApiError> {
+    blocking(move || {
+        let version = state
+            .commands
+            .set_assignee(&id, input.version, input.user_id)?;
+        Ok(Committed {
+            id,
+            version,
+            key: None,
+        })
+    })
+    .await
+    .map(Json)
+}
+
 async fn show(
     State(state): State<AppState>,
     Path(id): Path<String>,

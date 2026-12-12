@@ -60,3 +60,8 @@ h1{font-size:28px;letter-spacing:-.04em;margin:5px 0 0}
 .subtask:hover{background:var(--raised)}
 .subtask-form{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
 .subtask-form input{min-width:0;flex:1 1 125px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+
+.assignee-form{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:14px 0 0}
+.assignee-form label{flex-basis:100%;font-size:12px;color:var(--muted)}
+.assignee-form select{flex:1 1 100px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+button:disabled{cursor:default;opacity:.65}

@@ -1,5 +1,6 @@
 pub mod comment;
 pub mod project;
+pub mod user;
 
 mod issue;
 mod transport;

@@ -331,6 +331,7 @@ dependencies = [
  "kanri-infrastructure",
  "kanri-query",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

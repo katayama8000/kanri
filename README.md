@@ -24,14 +24,30 @@ make demo
 ```
 
 Open <http://127.0.0.1:8080/> on the same computer. The preview groups issues by
-status, filters by project, opens issue details, and creates subtasks. It uses
+status, filters by project, opens issue details, assigns users, and creates subtasks. It uses
 HTML, CSS, and plain JavaScript.
 
-Run `make seed` to insert two sample projects, ten issues, and four comments, or
+Run `make seed` to insert two sample projects, ten issues, four comments, and three local users, or
 `make preview` to serve the demo database without inserting data. Running the
 seed again does not duplicate the sample records or overwrite edits. These
 targets use `kanri-demo.sqlite3`, separate from the normal database. Override
 `DEMO_ADDR` if port 8080 is busy, for example `make demo DEMO_ADDR=127.0.0.1:8081`.
+
+## Local users
+
+```sh
+cargo run -- create-user "Demo User"
+```
+
+This writes an internal UUID and a display name to the configured SQLite
+database and prints the UUID. Names are not unique. Creating a record does
+not grant access or create login credentials. There is no user registration
+endpoint or external authentication dependency.
+Use the configured demo database path when adding a user for the preview:
+
+```sh
+KANRI_DB_PATH=kanri-demo.sqlite3 cargo run -- create-user "Another Demo User"
+```
 
 ## Issue API
 
@@ -95,6 +111,20 @@ curl -sS http://127.0.0.1:8080/issues/by-key/APP-1
 ```
 
 `GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Omit `project_id` to create an unassigned issue as before. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
+
+## Issue assignees
+
+In the preview, open an issue, select a local user, and choose **Save assignee**.
+Choose **Unassigned** to clear it. Current assignee IDs appear as `assignee_id`
+in issue reads when assigned.
+
+- `GET /users?limit=50&offset=0` lists local users by display name.
+- `PUT /issues/{id}/assignee` accepts `{"version":1,"user_id":"USER_ID"}`.
+  Send `"user_id":null` to clear the assignee. The current issue version is
+  required; stale versions return HTTP 409. Unknown users return HTTP 404.
+
+The prototype checks that the assignee exists locally. It does not check
+project membership yet. Assignment does not grant access or record authorship.
 
 ## Subtasks
 

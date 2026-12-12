@@ -32,6 +32,9 @@ pub enum IssueEvent {
     DescriptionChanged {
         description: String,
     },
+    AssigneeChanged {
+        assignee_id: Option<String>,
+    },
     StatusChanged {
         status: Status,
     },
@@ -55,6 +58,8 @@ pub struct Issue {
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee_id: Option<String>,
 }
 
 impl Issue {
@@ -103,6 +108,13 @@ impl Issue {
         Ok(events)
     }
 
+    pub fn change_assignee(&self, assignee_id: Option<String>) -> Vec<IssueEvent> {
+        if self.assignee_id == assignee_id {
+            return Vec::new();
+        }
+        vec![IssueEvent::AssigneeChanged { assignee_id }]
+    }
+
     pub fn replay(id: String, events: Vec<IssueEvent>) -> Result<Option<Self>, Error> {
         let mut iter = events.into_iter();
         let Some(first) = iter.next() else {
@@ -127,12 +139,14 @@ impl Issue {
             project_id: assignment.as_ref().map(|a| a.project_id.clone()),
             key: assignment.map(|a| a.key),
             parent_id,
+            assignee_id: None,
         };
         for event in iter {
             match event {
                 IssueEvent::TitleChanged { title } => issue.title = title,
                 IssueEvent::DescriptionChanged { description } => issue.description = description,
                 IssueEvent::StatusChanged { status } => issue.status = status,
+                IssueEvent::AssigneeChanged { assignee_id } => issue.assignee_id = assignee_id,
                 IssueEvent::Created { .. } => {
                     return Err(Error::Invalid("duplicate Created event"));
                 }

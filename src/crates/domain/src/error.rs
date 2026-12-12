@@ -4,6 +4,7 @@ pub enum Error {
     NotFound,
     Conflict,
     ProjectNotFound,
+    UserNotFound,
     ProjectKeyConflict,
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
@@ -13,6 +14,7 @@ impl std::fmt::Display for Error {
             Self::Invalid(message) => f.write_str(message),
             Self::NotFound => f.write_str("issue not found"),
             Self::Conflict => f.write_str("issue version conflict"),
+            Self::UserNotFound => f.write_str("user not found"),
             Self::ProjectNotFound => f.write_str("project not found"),
             Self::ProjectKeyConflict => f.write_str("project key already exists"),
             Self::Storage(source) => write!(f, "storage error: {source}"),

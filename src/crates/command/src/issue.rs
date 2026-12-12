@@ -51,6 +51,21 @@ impl IssueCommands {
         Ok(())
     }
 
+    pub fn set_assignee(
+        &self,
+        id: &str,
+        version: u64,
+        user_id: Option<String>,
+    ) -> Result<u64, Error> {
+        let issue =
+            Issue::replay(id.to_owned(), self.repository.load(id)?)?.ok_or(Error::NotFound)?;
+        if issue.version != version {
+            return Err(Error::Conflict);
+        }
+        self.repository
+            .append(id, version, &issue.change_assignee(user_id))
+    }
+
     pub fn edit(
         &self,
         id: &str,

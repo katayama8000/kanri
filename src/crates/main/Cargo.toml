@@ -11,3 +11,4 @@ kanri-infrastructure = { path = "../infrastructure" }
 kanri-api = { path = "../api" }
 axum.workspace = true
 tokio.workspace = true
+uuid.workspace = true

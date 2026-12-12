@@ -4,6 +4,7 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |
+| [`users`](#users) | Local user identities for issue assignees and future authorship and membership | No; this is the source of truth |
 | [`issue_events`](#issue_events) | Append-only history written by commands | No; this is the source of truth |
 | [`issue_views`](#issue_views) | Current issues returned by list and detail queries | Yes |
 | [`issue_projection_checkpoint`](#issue_projection_checkpoint) | The worker's last processed issue-event position | Yes |
@@ -11,6 +12,16 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 | [`project_views`](#project_views) | Current projects returned by queries | Yes |
 | [`comment_events`](#comment_events) | Comment posting events, separate from issue versions | No; this is the source of truth |
 | [`comment_views`](#comment_views) | Issue comments returned by queries | Yes |
+
+## users
+
+This table is written directly. Rebuilding the issue, project, and comment
+projections does not change users.
+
+| Column | SQLite type | Constraint or purpose |
+| --- | --- | --- |
+| `id` | TEXT | Required primary key; internal UUID |
+| `display_name` | TEXT | Required; 1 to 100 characters, not unique |
 
 ## issue_events
 
@@ -21,7 +32,7 @@ One row per event. `position` orders events across all issues; `version` orders 
 | `position` | INTEGER | Auto-incrementing primary key |
 | `issue_id` | TEXT | Required; issue UUID |
 | `version` | INTEGER | Required, greater than zero; unique together with `issue_id` |
-| `payload` | TEXT | Required; JSON event, such as `created` or `status_changed` |
+| `payload` | TEXT | Required; JSON event, such as `created`, `status_changed`, or `assignee_changed` |
 
 ## issue_views
 
@@ -35,6 +46,10 @@ One row per issue. A write can succeed before this table reflects it.
 
 A subtask's `parent_id` is included in its created event and projected JSON.
 An index on the projected parent ID and creation position supports parent lists.
+
+An `assignee_changed` event stores an existing local user ID or `null` to clear
+it. The user is checked before the event is appended. The derived issue JSON
+includes `assignee_id` only when assigned.
 
 ## issue_projection_checkpoint
 

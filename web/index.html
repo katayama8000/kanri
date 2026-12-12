@@ -35,6 +35,12 @@
         <div class="detail-top"><span id="issue-key"></span><button id="close" aria-label="Close issue details">×</button></div>
         <h2 id="issue-title"></h2>
         <div id="issue-state"></div>
+        <form id="assignee-form" class="assignee-form">
+          <label for="assignee">Assignee</label>
+          <select id="assignee" disabled><option>Loading…</option></select>
+          <button id="assignee-save" type="submit" class="more" disabled>Save assignee</button>
+        </form>
+        <p id="assignee-notice" class="message" role="status"></p>
         <div class="divider"></div>
         <h3>Description</h3><p id="description" class="prose"></p>
         <button id="parent-issue" class="more" type="button" hidden>Open parent issue</button>

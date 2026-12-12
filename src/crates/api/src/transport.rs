@@ -27,6 +27,7 @@ impl IntoResponse for ApiError {
             Error::Invalid(message) => (StatusCode::BAD_REQUEST, message),
             Error::NotFound => (StatusCode::NOT_FOUND, "issue not found"),
             Error::Conflict => (StatusCode::CONFLICT, "issue version conflict"),
+            Error::UserNotFound => (StatusCode::NOT_FOUND, "user not found"),
             Error::ProjectNotFound => (StatusCode::NOT_FOUND, "project not found"),
             Error::ProjectKeyConflict => (StatusCode::CONFLICT, "project key already exists"),
             Error::Storage(error) => {
