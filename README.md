@@ -1,6 +1,6 @@
 # Kanri
 
-Kanri is a task tracker for teams. The current prototype supports issues, projects, and issue comments. It uses Rust, Axum, and SQLite.
+Kanri is a task tracker for teams. The current prototype supports issues, projects, subtasks, and issue comments. It uses Rust, Axum, and SQLite.
 
 ## Quick start
 
@@ -24,8 +24,8 @@ make demo
 ```
 
 Open <http://127.0.0.1:8080/> on the same computer. The preview groups issues by
-status, filters by project, and opens an issue's description and comments. It is
-read-only and uses HTML, CSS, and plain JavaScript.
+status, filters by project, opens issue details, and creates subtasks. It uses
+HTML, CSS, and plain JavaScript.
 
 Run `make seed` to insert two sample projects, ten issues, and four comments, or
 `make preview` to serve the demo database without inserting data. Running the
@@ -95,6 +95,21 @@ curl -sS http://127.0.0.1:8080/issues/by-key/APP-1
 ```
 
 `GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Omit `project_id` to create an unassigned issue as before. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
+
+## Subtasks
+
+Use the parent issue UUID:
+
+```sh
+curl -sS http://127.0.0.1:8080/issues/ISSUE_ID/subtasks \
+  -H 'Content-Type: application/json' -d '{"title":"Add a focused test"}'
+curl -sS 'http://127.0.0.1:8080/issues/ISSUE_ID/subtasks?limit=50'
+```
+
+A subtask is an issue that inherits its parent's project and receives its own
+issue key if assigned. It starts in `backlog` and appears in ordinary issue
+lists. Only one level is supported. Existing issues cannot be reparented.
+The subtask list uses newest-first cursor pagination and can briefly lag writes.
 
 ## Issue comments
 

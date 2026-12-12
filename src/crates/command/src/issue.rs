@@ -28,6 +28,17 @@ impl IssueCommands {
             .create_in_project(id, project_id, Issue::create(title, description)?)
     }
 
+    pub fn create_subtask(
+        &self,
+        id: &str,
+        parent_id: &str,
+        title: String,
+        description: String,
+    ) -> Result<Option<IssueAssignment>, Error> {
+        self.repository
+            .create_subtask(id, parent_id, title, description)
+    }
+
     pub fn create_fixture(&self, id: &str, title: &str, status: Status) -> Result<(), Error> {
         let mut events = vec![Issue::create(
             title.into(),

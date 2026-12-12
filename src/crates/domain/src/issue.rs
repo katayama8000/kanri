@@ -23,6 +23,8 @@ pub enum IssueEvent {
         initial_status: Status,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         assignment: Option<IssueAssignment>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_id: Option<String>,
     },
     TitleChanged {
         title: String,
@@ -51,6 +53,8 @@ pub struct Issue {
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
 }
 
 impl Issue {
@@ -60,6 +64,20 @@ impl Issue {
             description,
             initial_status: Status::Backlog,
             assignment: None,
+            parent_id: None,
+        })
+    }
+
+    pub fn create_subtask(&self, title: String, description: String) -> Result<IssueEvent, Error> {
+        if self.parent_id.is_some() {
+            return Err(Error::Invalid("subtasks cannot have subtasks"));
+        }
+        Ok(IssueEvent::Created {
+            title: valid_title(title)?,
+            description,
+            initial_status: Status::Backlog,
+            assignment: None,
+            parent_id: Some(self.id.clone()),
         })
     }
 
@@ -95,6 +113,7 @@ impl Issue {
             description,
             initial_status,
             assignment,
+            parent_id,
         } = first
         else {
             return Err(Error::Invalid("issue stream must start with Created"));
@@ -107,6 +126,7 @@ impl Issue {
             version: 1,
             project_id: assignment.as_ref().map(|a| a.project_id.clone()),
             key: assignment.map(|a| a.key),
+            parent_id,
         };
         for event in iter {
             match event {
@@ -167,12 +187,20 @@ pub trait IssueRepository: Send + Sync {
         project_id: &str,
         event: IssueEvent,
     ) -> Result<IssueAssignment, Error>;
+    fn create_subtask(
+        &self,
+        id: &str,
+        parent_id: &str,
+        title: String,
+        description: String,
+    ) -> Result<Option<IssueAssignment>, Error>;
 }
 
 pub trait IssueReader: Send + Sync {
     fn get(&self, id: &str) -> Result<Option<Issue>, Error>;
     fn get_by_key(&self, key: &str) -> Result<Option<Issue>, Error>;
     fn list(&self, request: ListIssues) -> Result<IssuePage, Error>;
+    fn list_subtasks(&self, parent_id: &str, request: ListIssues) -> Result<IssuePage, Error>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

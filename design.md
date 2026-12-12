@@ -75,9 +75,15 @@ SQLiteファイルは分けない。書き込みトランザクションでIssue
 
 テーブル構成は [database.md](database.md) に、データの流れは [architecture.md](architecture.md#sqlite-tables) に記載する。[READMEの確認コマンド](README.md#inspect-the-database) でIssueの現在値、イベント履歴、投影の進捗を読み取り専用で確認できる。
 
+## サブタスク
+
+サブタスクは `parent_id` を作成イベントに持つIssueとし、専用テーブルは作らない。同じSQLiteトランザクションで親を確認し、親Projectを引き継いで採番する。親が未所属なら子も未所属。親のバージョンや状態は変更しない。
+
+まずは1階層のみ。付け替えは対象外とし、子は通常のIssue一覧にも表示する。親ごとの一覧は読み取りモデルを参照する。
+
 ## ローカルプレビュー
 
-HTML・CSS・素のJavaScriptで読み取り専用の画面を用意する。Axumから配信し、ProjectとIssueの一覧、Issueの説明とコメントは既存APIから取得する。正式なフロントエンドとは別で、書き込み操作や認証は追加しない。
+HTML・CSS・素のJavaScriptでプレビュー画面を用意する。Axumから配信し、ProjectとIssueの一覧、Issueの説明とコメントは既存APIから取得する。正式なフロントエンドとは別で、サブタスク作成以外の書き込み操作と認証はまだ追加しない。
 
 `make demo` は通常のDBと分けた `kanri-demo.sqlite3` にダミーデータを入れて起動する。固定IDでProject・Issue・Commentを通常のコマンド経由で作成し、再投入で重複や上書きが起きないようにする。
 

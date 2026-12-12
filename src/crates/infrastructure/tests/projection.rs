@@ -393,3 +393,93 @@ fn comment_body_rejects_blank_and_over_limit_but_preserves_markdown() {
     assert_eq!(comment.body, body);
     assert_eq!(comment.created_at, 123);
 }
+
+#[test]
+fn subtasks_inherit_project_and_replay_without_changing_the_parent() {
+    use kanri_domain::project::{ProjectEvent, ProjectRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    db.create_project(
+        "project",
+        &ProjectEvent::create("APP".into(), "App".into()).unwrap(),
+    )
+    .unwrap();
+    let event = || Issue::create("Parent".into(), "".into()).unwrap();
+    db.create_in_project("parent", "project", event()).unwrap();
+    db.append("unassigned", 0, &[event()]).unwrap();
+    assert!(matches!(
+        db.create_subtask("x", "unknown", "No parent".into(), "".into()),
+        Err(Error::NotFound)
+    ));
+    assert_eq!(
+        db.create_subtask("one", "parent", "First".into(), "".into())
+            .unwrap()
+            .unwrap()
+            .key,
+        "APP-2"
+    );
+    assert_eq!(
+        db.create_subtask("two", "parent", "Second".into(), "".into())
+            .unwrap()
+            .unwrap()
+            .key,
+        "APP-3"
+    );
+    assert!(
+        db.create_subtask("other", "unassigned", "Other".into(), "".into())
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        db.create_subtask("nested", "one", "Nested".into(), "".into()),
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(db.load("parent").unwrap().len(), 1);
+    db.catch_up().unwrap();
+    let request = ListIssues {
+        limit: 1,
+        offset: None,
+        cursor: None,
+        status: None,
+        project_id: None,
+    };
+    let page = db.list_subtasks("parent", request.clone()).unwrap();
+    assert_eq!(page.issues[0].id, "two");
+    let next = db
+        .list_subtasks(
+            "parent",
+            ListIssues {
+                cursor: page.next_cursor,
+                ..request.clone()
+            },
+        )
+        .unwrap();
+    assert_eq!(next.issues[0].id, "one");
+    assert!(next.next_cursor.is_none());
+    assert_eq!(next.issues[0].parent_id.as_deref(), Some("parent"));
+    assert_eq!(next.issues[0].project_id.as_deref(), Some("project"));
+    assert_eq!(
+        db.list_subtasks("unassigned", request.clone())
+            .unwrap()
+            .issues[0]
+            .id,
+        "other"
+    );
+    assert!(matches!(
+        db.list_subtasks("unknown", request.clone()),
+        Err(Error::NotFound)
+    ));
+    db.rebuild().unwrap();
+    assert_eq!(
+        db.list_subtasks("parent", request).unwrap().issues,
+        page.issues
+    );
+    assert_eq!(
+        db.get_by_key("APP-2")
+            .unwrap()
+            .unwrap()
+            .parent_id
+            .as_deref(),
+        Some("parent")
+    );
+}

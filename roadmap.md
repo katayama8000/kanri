@@ -36,6 +36,7 @@ Done when two projects can each create and list their own issues, concurrent cre
 ## Phase 3: Collaboration
 
 - [x] Add issue comments first. On localhost, post and list comments on an issue. Store the body and timestamp, and list comments in chronological order. Defer verified authorship, editing, deletion, and mentions.
+- [x] Add one level of subtasks, including creation from the local preview.
 - [ ] Add authentication and project access checks before making the API available beyond localhost. Link new comments to the signed-in author and restrict posting and reading to authorized project members.
 - [ ] Add issue assignees and an activity timeline. Expose meaningful activity, not raw storage events.
 - [ ] Add titles-only search and assignee filtering when there is enough data to test them usefully.
@@ -44,7 +45,7 @@ Done when two users can collaborate on a shared issue and a user without project
 
 ## Phase 4: Frontend
 
-A local, read-only preview is available via `make demo`. The full frontend remains deferred.
+A local preview is available via `make demo`. The full frontend remains deferred.
 
 - [ ] Start with an issue list, a detail panel, and fast keyboard navigation. Support creating an issue and changing its status without leaving the list.
 - [ ] Make pending changes and stale-write conflicts visible instead of assuming every read reflects the last write.

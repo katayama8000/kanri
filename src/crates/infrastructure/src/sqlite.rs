@@ -1,0 +1,68 @@
+use kanri_domain::Error;
+use rusqlite::{Connection, TransactionBehavior};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+const SCHEMA: &str = include_str!("../../../../sql/create.sql");
+
+#[derive(Clone)]
+pub struct Sqlite {
+    path: PathBuf,
+    pub(crate) event_committed: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Sqlite {
+    pub fn open(
+        path: impl AsRef<Path>,
+        event_committed: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let db = Self {
+            path: path.as_ref().into(),
+            event_committed: Arc::new(event_committed),
+        };
+        let conn = db.connect()?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(storage)?;
+        conn.execute_batch(SCHEMA).map_err(storage)?;
+        Ok(db)
+    }
+    pub(crate) fn connect(&self) -> Result<Connection, Error> {
+        let conn = Connection::open(&self.path).map_err(storage)?;
+        conn.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
+        Ok(conn)
+    }
+
+    pub fn catch_up(&self) -> Result<(), Error> {
+        self.project_new_projects()?;
+        while self.project_batch()? != 0 {}
+        while self.project_comment_batch()? != 0 {}
+        Ok(())
+    }
+
+    /// Call with the HTTP server stopped. Only the derived view is reset.
+    pub fn rebuild(&self) -> Result<(), Error> {
+        let mut conn = self.connect()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        tx.execute("DELETE FROM comment_views", [])
+            .map_err(storage)?;
+        tx.execute("DELETE FROM project_views", [])
+            .map_err(storage)?;
+        tx.execute("DELETE FROM issue_views", []).map_err(storage)?;
+        tx.execute(
+            "UPDATE issue_projection_checkpoint SET position = 0 WHERE id = 1",
+            [],
+        )
+        .map_err(storage)?;
+        tx.commit().map_err(storage)?;
+        self.catch_up()
+    }
+}
+
+pub(crate) fn storage(error: impl std::error::Error + Send + Sync + 'static) -> Error {
+    Error::Storage(Box::new(error))
+}

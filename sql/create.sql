@@ -63,3 +63,6 @@ CREATE TABLE IF NOT EXISTS comment_views (
 
 CREATE INDEX IF NOT EXISTS comment_views_issue_order
 ON comment_views(issue_id, created_at, posted_position);
+
+CREATE INDEX IF NOT EXISTS issue_views_parent_position
+ON issue_views(json_extract(issue_json, '$.parent_id'), created_position DESC);

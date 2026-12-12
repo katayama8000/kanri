@@ -19,9 +19,13 @@ const icon = (status) => {
   el.setAttribute("aria-hidden", "true");
   return el;
 };
-async function request(path) {
-  const response = await fetch(path, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error("HTTP " + response.status);
+async function request(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { Accept: "application/json", ...options.headers } });
+  if (!response.ok) {
+    const error = new Error("HTTP " + response.status);
+    error.status = response.status;
+    throw error;
+  }
   return { data: await response.json(), next: response.headers.get("x-next-cursor") };
 }
 function renderIssues() {
@@ -135,6 +139,24 @@ function openIssue(issue, button) {
   byId("more-comments").hidden = true;
   byId("detail").hidden = false;
   byId("close").focus();
+  byId("parent-issue").hidden = !issue.parent_id;
+  byId("parent-issue").onclick = issue.parent_id ? async () => {
+    try {
+      const { data } = await request("/issues/" + encodeURIComponent(issue.parent_id));
+      if (run === detailRun) openIssue(data, null);
+    } catch {
+      if (run === detailRun) byId("parent-issue").textContent = "Could not open parent. Retry";
+    }
+  } : null;
+  byId("parent-issue").textContent = "Open parent issue";
+  byId("subtask-area").hidden = Boolean(issue.parent_id);
+  byId("subtask-form").reset();
+  byId("subtask-submit").disabled = false;
+  byId("subtask-notice").textContent = "";
+  byId("subtasks").textContent = "Loading subtasks…";
+  byId("more-subtasks").hidden = true;
+  subtaskCursor = null;
+  if (!issue.parent_id) loadSubtasks(issue.id, run);
   loadComments(issue.id, run);
 }
 async function loadComments(id, run) {
@@ -161,11 +183,85 @@ async function loadComments(id, run) {
     if (run === detailRun) more.disabled = false;
   }
 }
+function subtaskPath(id) {
+  return "/issues/" + encodeURIComponent(id) + "/subtasks";
+}
+let subtaskCursor = null;
+
+async function loadSubtasks(id, run, append = false) {
+  const more = byId("more-subtasks");
+  more.disabled = true;
+  const params = new URLSearchParams({ limit: "25" });
+  if (append && subtaskCursor) params.set("cursor", subtaskCursor);
+  try {
+    const { data, next } = await request(subtaskPath(id) + "?" + params);
+    if (run !== detailRun) return;
+    const list = byId("subtasks");
+    if (!append) list.replaceChildren();
+    if (!append && !data.length) list.append(node("p", "message", "No subtasks yet."));
+    for (const item of data) {
+      const button = node("button", "subtask");
+      button.append(icon(item.status), node("span", "issue-key", item.key ?? "—"), node("span", "", item.title));
+      button.addEventListener("click", () => openIssue(item, button));
+      list.append(button);
+    }
+    subtaskCursor = next;
+    more.hidden = !next;
+  } catch {
+    if (run === detailRun) byId("subtasks").textContent = "Could not load subtasks.";
+  } finally {
+    if (run === detailRun) more.disabled = false;
+  }
+}
+
+async function postSubtask(event) {
+  event.preventDefault();
+  if (!selected || byId("subtask-area").hidden) return;
+  const parent = selected, run = detailRun;
+  const title = byId("subtask-title").value.trim();
+  if (!title) return;
+  const button = byId("subtask-submit"), notice = byId("subtask-notice");
+  button.disabled = true;
+  notice.textContent = "Adding subtask…";
+  let committed = false;
+  try {
+    const { data } = await request(subtaskPath(parent), {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
+    });
+    committed = true;
+    if (run === detailRun) byId("subtask-form").reset();
+    let visible = false;
+    for (let attempt = 0; attempt < 20 && run === detailRun; attempt++) {
+      try {
+        await request("/issues/" + encodeURIComponent(data.id));
+        visible = true;
+        break;
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    if (run === detailRun) {
+      notice.textContent = visible ? "Subtask added." : "Subtask saved. Refresh to see it in the list.";
+      await loadSubtasks(parent, run);
+      loadIssues();
+    }
+  } catch {
+    if (run === detailRun) notice.textContent = committed
+      ? "Subtask saved. Refresh to see it in the list."
+      : "Could not confirm the subtask was added. Refresh before retrying.";
+  } finally {
+    if (run === detailRun) button.disabled = false;
+  }
+}
+
 byId("all").addEventListener("click", () => setProject(null, "All issues", byId("all")));
 byId("search").addEventListener("input", renderIssues);
 byId("status").addEventListener("change", () => { closeIssue(); loadIssues(); });
 byId("more").addEventListener("click", () => loadIssues(true));
 byId("more-comments").addEventListener("click", () => { if (selected) loadComments(selected, detailRun); });
+byId("subtask-form").addEventListener("submit", postSubtask);
+byId("more-subtasks").addEventListener("click", () => { if (selected && subtaskCursor) loadSubtasks(selected, detailRun, true); });
 byId("close").addEventListener("click", () => closeIssue(true));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && selected && event.target.closest("#detail")) closeIssue(true);

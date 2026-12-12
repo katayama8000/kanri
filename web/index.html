@@ -37,6 +37,18 @@
         <div id="issue-state"></div>
         <div class="divider"></div>
         <h3>Description</h3><p id="description" class="prose"></p>
+        <button id="parent-issue" class="more" type="button" hidden>Open parent issue</button>
+        <div id="subtask-area" hidden>
+          <h3>Subtasks</h3>
+          <div id="subtasks"></div>
+          <button id="more-subtasks" type="button" class="more" hidden>Load more subtasks</button>
+          <form id="subtask-form" class="subtask-form">
+            <label class="sr-only" for="subtask-title">Subtask title</label>
+            <input id="subtask-title" placeholder="New subtask title…" maxlength="200" required>
+            <button id="subtask-submit" type="submit" class="more">Add subtask</button>
+          </form>
+          <p id="subtask-notice" class="message" role="status"></p>
+        </div>
         <h3>Comments</h3><div id="comments" role="status"></div>
         <button id="more-comments" class="more" hidden>Load more comments</button>
       </section>

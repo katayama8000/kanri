@@ -33,6 +33,9 @@ One row per issue. A write can succeed before this table reflects it.
 | `issue_json` | TEXT | Required; projected ID, title, description, status, and version |
 | `created_position` | INTEGER | Required; position of the issue's creation event, indexed for newest-first listings |
 
+A subtask's `parent_id` is included in its created event and projected JSON.
+An index on the projected parent ID and creation position supports parent lists.
+
 ## issue_projection_checkpoint
 
 A single row that the worker updates in the same transaction as the read model.

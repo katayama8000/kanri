@@ -55,3 +55,8 @@ h1{font-size:28px;letter-spacing:-.04em;margin:5px 0 0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:850px){body{grid-template-columns:158px minmax(0,1fr)}.layout{display:block}.detail{width:auto;border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:560px){body{display:block}.sidebar{padding:10px;gap:10px;border-right:0;border-bottom:1px solid var(--line)}.sidebar-footer,.nav-label,.brand small{display:none}nav,#projects{display:flex;gap:4px;flex-wrap:wrap}.nav{width:auto}.list-panel{padding:18px 14px}header{padding:0 14px}}
+
+.subtask{display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:6px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 8px;margin-bottom:5px}
+.subtask:hover{background:var(--raised)}
+.subtask-form{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.subtask-form input{min-width:0;flex:1 1 125px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}

@@ -106,6 +106,10 @@ flowchart LR
 
 See [database.md](database.md) for the table and column reference. For a local preview, see the [README](README.md#inspect-the-database).
 
+Subtasks use the existing issue event log and views. The child creation event
+stores the parent ID. Creation validates the parent and allocates a key within
+the same write transaction, without appending an event to the parent.
+
 ## Recover and rebuild
 
 ```mermaid
