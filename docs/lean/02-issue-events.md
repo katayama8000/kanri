@@ -1,14 +1,8 @@
-# イベントの検証
+# 02. Issueイベントの仕様と検証項目
 
 Kanriではイベントログが正本。読み取り用の表は作り直せても、誤ったイベントが正本に残ると、再生しても正しい状態には戻らない。最初のLean検証では、最も種類の多い **Issueのイベント列を正しく再生できること** に絞る。画面やHTTPは検証対象にしない。
 
-```mermaid
-flowchart LR
-    A["Issueのイベント列<br/>Created → 変更イベント…"] --> B["Leanの仕様<br/>不変条件の証明・期待値の生成"]
-    A --> C["実際のRust実装<br/>Issue::replay"]
-    B --> D["状態・エラーを照合"]
-    C --> D
-```
+検証の仕組みと実行方法は [01. Leanで既存のRustのイベント処理を検証する方法](01-verification-method.md) を参照。
 
 ## Issueイベントには何が入るか
 
@@ -36,7 +30,7 @@ flowchart LR
 
 1→2→3の順に再生すると、版3でタイトルは「課題検索を作る」、状態は `in_progress`。説明は版1のままで、担当者も未設定のまま。タイトルとステータスを1回の編集で変えても、実際に変わった項目ごとに1件ずつ追記するので、版番号は2つ進む。
 
-実装は [IssueEvent と Issue::replay](src/crates/domain/src/issue.rs)、テーブルは [issue_events](database.md#issue_events) を参照。
+実装は [IssueEvent と Issue::replay](../../src/crates/domain/src/issue.rs)、テーブルは [issue_events](../../database.md#issue_events) を参照。
 
 ## 何を守るか
 
@@ -55,10 +49,4 @@ flowchart LR
 - **保存時の整合性**：バージョン競合時の追記拒否、JSONの旧形式、投影とチェックポイントの再構築はSQLiteを使う統合テストで確認する。トランザクションの原子性もSQLite側の責務で、今回のLean証明には含めない。Leanの拒否は型付きイベントを再生した結果であり、SQLiteへの任意の直接書き込みを防ぐという意味ではない。
 - **Project・Commentのイベント**：今回はそれぞれ1種類で、Issueのような変更イベント列はない。既存の統合テストは継続し、変更や削除などのイベントを追加する場合は、再生のルールを先に定義する。
 
-Leanで証明するのは仕様モデル。Rust側は実際の処理で使う `Issue::replay` を呼ぶ有限の照合で、RustからLeanへ自動変換して証明するわけではない。すべての定理が通り、全ケースで結果が一致して初めて合格とする。どちらかが失敗したら、検証コマンドも失敗させる。
-
-## 実装後の実行方法（予定）
-
-Leanの版を `proofs/lean-toolchain` に固定し、リポジトリのルートから `make verify-events` で証明とRust照合をまとめて実行できるようにする。実際のDBやダミーデータには触らない。このPRでは文書のみを追加し、コマンドや証明は後続の変更に分ける。
-
-Issueイベントの種類や再生規則を変えたら、この文書・Lean仕様・Rust照合を同じ差分で更新する。Leanの一般的な仕組みは[公式リファレンス](https://lean-lang.org/doc/reference/latest/)を参照。
+Issueイベントの種類や再生規則を変えたら、この文書・Lean仕様・Rust照合を同じ差分で更新する。
