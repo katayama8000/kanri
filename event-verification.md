@@ -10,6 +10,34 @@ flowchart LR
     C --> D
 ```
 
+## Issueイベントには何が入るか
+
+イベントは、その時点のIssue全体ではなく「何が起きたか」を1件ずつ記録する。SQLiteの `issue_events` では、`issue_id` がどのIssueか、`version` がそのIssue内の何件目か、`position` が全Issueを通じたログ上の順番を表す。変更そのものは `payload` にJSONで入り、`type` で種類を見分ける。
+
+| Rustのイベント型 | `payload` の中身（`type` 以外） | 再生すると |
+| --- | --- | --- |
+| `Created` (`created`) | `title`、`description`、`initial_status`。Project所属なら `assignment`（`project_id`、`key`、`number`）、サブタスクなら `parent_id` | Issueができる。新規作成の状態は `backlog`、担当者は未設定 |
+| `TitleChanged` (`title_changed`) | 新しい `title` | タイトルを置き換える |
+| `DescriptionChanged` (`description_changed`) | 新しい `description` | 説明を置き換える |
+| `StatusChanged` (`status_changed`) | 新しい `status` | ステータスを置き換える |
+| `AssigneeChanged` (`assignee_changed`) | `assignee_id`（ユーザーID、解除なら `null`） | 担当者を設定または解除する |
+
+ここで `Created` の `assignment` はProject所属と課題キーの採番情報。担当者を指す `assignee_id` とは別物。
+
+### 保存される履歴の例
+
+同じIssueに次の3件があるとする。表は保存されたJSONの `payload` 部分だけを示す。
+
+| 版 | `payload` |
+| --- | --- |
+| 1 | `{"type":"created","title":"検索を作る","description":"タイトルから探せるようにする","initial_status":"backlog"}` |
+| 2 | `{"type":"title_changed","title":"課題検索を作る"}` |
+| 3 | `{"type":"status_changed","status":"in_progress"}` |
+
+1→2→3の順に再生すると、版3でタイトルは「課題検索を作る」、状態は `in_progress`。説明は版1のままで、担当者も未設定のまま。タイトルとステータスを1回の編集で変えても、実際に変わった項目ごとに1件ずつ追記するので、版番号は2つ進む。
+
+実装は [IssueEvent と Issue::replay](src/crates/domain/src/issue.rs)、テーブルは [issue_events](database.md#issue_events) を参照。
+
 ## 何を守るか
 
 | ルール | 検証方法 |
