@@ -40,7 +40,8 @@ Done when two projects can each create and list their own issues, concurrent cre
 - [x] Store local user IDs and display names in SQLite without a cloud identity dependency.
 - [x] Set or clear the issue assignee from the local preview.
 - [x] Add local password sign-in, session expiry and logout. Track [federated sign-in](https://github.com/katayama8000/kanri/issues/3) separately.
-- [x] Limit project data to members when signed in. Record the signed-in author on new comments. Keep the server loopback-only.
+- [x] Limit project data to members when signed in. Record the signed-in author on new comments. Publish only on host loopback.
+- [x] Run Kanri locally with Docker Compose and persist SQLite data across container replacements.
 - [x] Add optional issue priorities and due dates.
 - [x] Expose readable issue activity through the API.
 - [x] Search titles and filter by assignee before pagination.
