@@ -14,6 +14,7 @@ RUN CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
     && mkdir /data
 
 FROM scratch
+COPY LICENSE /LICENSE
 COPY --from=builder --chown=10001:10001 /data /data
 COPY --from=builder /build/target/release/kanri /kanri
 USER 10001:10001
