@@ -198,7 +198,7 @@ CI validates the document and exercises every documented operation against a tem
 SQLite workspace. To run the same check on Linux or macOS with Python 3.12 or 3.13:
 
 ```sh
-cargo build --locked -p kanri-main
+cargo build --locked --bin kanri
 venv=$(mktemp -d)
 python3 -m venv "$venv"
 "$venv/bin/pip" install -r scripts/requirements.txt

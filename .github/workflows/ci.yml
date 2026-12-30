@@ -36,7 +36,7 @@ jobs:
 
       - name: Validate OpenAPI and exercise the HTTP API
         run: |
-          cargo build --locked -p kanri-main
+          cargo build --locked --bin kanri
           python3 -m venv "$RUNNER_TEMP/contract"
           "$RUNNER_TEMP/contract/bin/pip" install -r scripts/requirements.txt
           "$RUNNER_TEMP/contract/bin/python" scripts/test-openapi.py
