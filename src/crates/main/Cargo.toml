@@ -12,3 +12,8 @@ kanri-api = { path = "../api" }
 axum.workspace = true
 tokio.workspace = true
 uuid.workspace = true
+serde.workspace = true
+rpassword = "=7.4.0"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

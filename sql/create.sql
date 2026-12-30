@@ -71,3 +71,17 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT NOT NULL PRIMARY KEY,
     display_name TEXT NOT NULL CHECK(length(trim(display_name)) BETWEEN 1 AND 100)
 );
+
+CREATE TABLE IF NOT EXISTS password_credentials (
+    user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id),
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash BLOB PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);

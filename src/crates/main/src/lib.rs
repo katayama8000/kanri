@@ -1,4 +1,5 @@
 mod app;
+mod auth;
 mod demo_seed;
 mod preview;
 mod seed;

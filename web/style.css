@@ -65,3 +65,11 @@ h1{font-size:28px;letter-spacing:-.04em;margin:5px 0 0}
 .assignee-form label{flex-basis:100%;font-size:12px;color:var(--muted)}
 .assignee-form select{flex:1 1 100px;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
 button:disabled{cursor:default;opacity:.65}
+#login{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:26px;width:min(350px,90vw)}
+#login::backdrop{background:var(--bg)}
+#credentials,#credentials label{display:grid;gap:8px}
+#credentials{gap:18px}
+#login-title{font-size:20px}
+#credentials input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px;min-width:0}
+#credentials button{background:var(--accent);color:var(--bg);font-weight:600;padding:9px}
+#login-error:empty{display:none}

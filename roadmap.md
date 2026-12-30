@@ -39,7 +39,8 @@ Done when two projects can each create and list their own issues, concurrent cre
 - [x] Add one level of subtasks, including creation from the local preview.
 - [x] Store local user IDs and display names in SQLite without a cloud identity dependency.
 - [x] Set or clear the issue assignee from the local preview.
-- [ ] Add self-hosted authentication and project access checks before making the API available beyond localhost. Link new comments to the signed-in author and restrict posting and reading to authorized project members.
+- [x] Add local password sign-in, session expiry and logout. Track [federated sign-in](https://github.com/katayama8000/kanri/issues/3) separately.
+- [ ] Add project access checks before making the API available beyond localhost. Link new comments to the signed-in author and restrict posting and reading to authorized project members.
 - [ ] Add an issue activity timeline. Expose meaningful activity, not raw storage events.
 - [ ] Add titles-only search and assignee filtering when there is enough data to test them usefully.
 

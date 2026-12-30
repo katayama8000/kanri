@@ -9,6 +9,15 @@
   <script src="/preview/app.js" defer></script>
 </head>
 <body>
+  <dialog id="login" aria-labelledby="login-title">
+    <form id="credentials" method="post">
+      <strong id="login-title">Sign in to Kanri</strong>
+      <label>Username<input name="username" autocomplete="username" required autofocus></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="more">Sign in</button>
+      <span id="login-error" role="alert"></span>
+    </form>
+  </dialog>
   <aside class="sidebar">
     <div class="brand"><span class="logo" aria-hidden="true">K</span><div><strong>Kanri</strong><small>Local workspace</small></div></div>
     <nav aria-label="Issue views">
@@ -19,7 +28,7 @@
     <div class="sidebar-footer"><span class="online"></span> Local preview</div>
   </aside>
   <main>
-    <header><span>Workspace <span class="slash">/</span> <span id="crumb">All issues</span></span><span class="preview">PREVIEW</span></header>
+    <header><span>Workspace <span class="slash">/</span> <span id="crumb">All issues</span></span><button id="logout" class="more" hidden>Sign out</button><span class="preview">PREVIEW</span></header>
     <div class="layout">
       <section class="list-panel" aria-labelledby="heading">
         <div class="intro"><div class="eyebrow">WORKSPACE</div><h1 id="heading">All issues</h1><p>Track what’s planned, in motion, and done.</p></div>
