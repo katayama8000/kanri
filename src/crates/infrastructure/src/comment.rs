@@ -15,7 +15,7 @@ impl CommentRepository for Sqlite {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        self.require_issue(&tx, issue_id)?;
+        self.require_issue_write(&tx, issue_id)?;
         let exists: bool = tx
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM issue_events WHERE issue_id = ? AND version = 1)",

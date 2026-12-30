@@ -1,11 +1,14 @@
 use super::{Sqlite, storage};
 use kanri_domain::{
     Error,
-    project::{Project, ProjectEvent, ProjectReader, ProjectRepository},
+    project::{Project, ProjectEvent, ProjectMember, ProjectReader, ProjectRepository, Role},
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 impl ProjectRepository for Sqlite {
+    fn change_member(&self, project: &str, user: &str, role: Option<Role>) -> Result<(), Error> {
+        self.manage_member(project, user, role)
+    }
     fn create_project(&self, id: &str, event: &ProjectEvent) -> Result<(), Error> {
         let ProjectEvent::Created { key, .. } = event;
         let mut conn = self.connect()?;
@@ -22,7 +25,7 @@ impl ProjectRepository for Sqlite {
         }
         if let Some(actor) = &self.actor {
             tx.execute(
-                "INSERT INTO project_members(project_id,user_id) VALUES (?,?)",
+                "INSERT INTO project_members(project_id,user_id,role) VALUES (?,?,'admin')",
                 params![id, actor],
             )
             .map_err(storage)?;
@@ -34,13 +37,17 @@ impl ProjectRepository for Sqlite {
 }
 
 impl ProjectReader for Sqlite {
+    fn members(&self, project: &str) -> Result<Vec<ProjectMember>, Error> {
+        self.project_members(project)
+    }
     fn get_project(&self, id: &str) -> Result<Option<Project>, Error> {
         let data = self
             .connect()?
             .query_row(
-                "SELECT project_json FROM project_views WHERE project_id = ?1
-                 AND (?2 IS NULL OR project_id IN (SELECT project_id FROM project_members WHERE user_id = ?2))",
-                params![id,self.actor],
+                "SELECT json_set(p.project_json,'$.my_role',m.role) FROM project_views p
+                 LEFT JOIN project_members m ON m.project_id=p.project_id AND m.user_id=?2
+                 WHERE p.project_id=?1 AND (?2 IS NULL OR m.role IS NOT NULL)",
+                params![id, self.actor],
                 |row| row.get::<_, String>(0),
             )
             .optional()
@@ -50,11 +57,14 @@ impl ProjectReader for Sqlite {
     }
     fn list_projects(&self, limit: u32, offset: u32) -> Result<Vec<Project>, Error> {
         let conn = self.connect()?;
-        let mut stmt = conn.prepare(
-            "SELECT project_json FROM project_views
-             WHERE ?1 IS NULL OR project_id IN (SELECT project_id FROM project_members WHERE user_id = ?1)
-             ORDER BY created_position DESC LIMIT ? OFFSET ?"
-        ).map_err(storage)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT json_set(p.project_json,'$.my_role',m.role) FROM project_views p
+             LEFT JOIN project_members m ON m.project_id=p.project_id AND m.user_id=?1
+             WHERE ?1 IS NULL OR m.role IS NOT NULL
+             ORDER BY created_position DESC LIMIT ?2 OFFSET ?3",
+            )
+            .map_err(storage)?;
         let rows = stmt
             .query_map(params![self.actor, limit, offset], |row| {
                 row.get::<_, String>(0)

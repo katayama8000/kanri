@@ -78,7 +78,7 @@ impl IssueRepository for Sqlite {
         if expected == 0 && self.actor.is_some() {
             return Err(Error::Invalid("project_id is required when signed in"));
         }
-        self.require_issue(&tx, id)?;
+        self.require_issue_write(&tx, id)?;
         let mut version = tx
             .query_row(
                 "SELECT COALESCE(MAX(version),0) FROM issue_events WHERE issue_id = ?",
@@ -131,7 +131,7 @@ impl IssueRepository for Sqlite {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        self.require_project(&tx, project_id)?;
+        self.require_project_write(&tx, project_id)?;
         let chosen = allocate_assignment(&tx, project_id)?;
         *assignment = Some(chosen.clone());
         tx.execute(
@@ -156,7 +156,7 @@ impl IssueRepository for Sqlite {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
         // Parent and project come from the command-side history, not a potentially stale view.
-        self.require_issue(&tx, parent_id)?;
+        self.require_issue_write(&tx, parent_id)?;
         let history = load_events(&tx, parent_id, None)?;
         let parent = Issue::replay(parent_id.into(), history)
             .map_err(storage)?

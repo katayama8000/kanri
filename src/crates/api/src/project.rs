@@ -3,10 +3,10 @@ use axum::{
     Extension, Json, Router,
     extract::{Path, Query},
     http::StatusCode,
-    routing::get,
+    routing::{get, put},
 };
 use kanri_command::project::ProjectCommands;
-use kanri_domain::project::Project;
+use kanri_domain::project::{Project, ProjectMember, Role};
 use kanri_query::project::ProjectQueries;
 use serde::Deserialize;
 
@@ -14,6 +14,11 @@ pub fn router() -> Router {
     Router::new()
         .route("/projects", get(list).post(create))
         .route("/projects/{id}", get(show))
+        .route("/projects/{id}/members", get(members))
+        .route(
+            "/projects/{id}/members/{user}",
+            put(set_role).delete(remove),
+        )
 }
 
 #[derive(Deserialize)]
@@ -50,4 +55,32 @@ async fn list(
     blocking(move || queries.list(input.limit.unwrap_or(50), input.offset.unwrap_or(0)))
         .await
         .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetRole {
+    role: Role,
+}
+
+async fn members(
+    Extension(queries): Extension<ProjectQueries>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<ProjectMember>>, ApiError> {
+    blocking(move || queries.members(&id)).await.map(Json)
+}
+async fn set_role(
+    Extension(commands): Extension<ProjectCommands>,
+    Path((id, user)): Path<(String, String)>,
+    Json(input): Json<SetRole>,
+) -> Result<StatusCode, ApiError> {
+    blocking(move || commands.change_member(&id, &user, Some(input.role))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+async fn remove(
+    Extension(commands): Extension<ProjectCommands>,
+    Path((id, user)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    blocking(move || commands.change_member(&id, &user, None)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

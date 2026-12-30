@@ -18,10 +18,11 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         {
             Some(arg.as_str())
         }
+        [arg, _, _, _] if arg == "set-role" => Some(arg.as_str()),
         [arg, _] if arg == "create-user" => Some(arg.as_str()),
         _ => {
             return Err(std::io::Error::other(
-                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME | set-password USER_ID USERNAME | add-member PROJECT_KEY USER_ID | remove-member PROJECT_KEY USER_ID]",
+                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME | set-password USER_ID USERNAME | add-member PROJECT_KEY USER_ID | remove-member PROJECT_KEY USER_ID | set-role PROJECT_KEY USER_ID ROLE]",
             )
             .into());
         }
@@ -39,6 +40,11 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if let Some(command @ ("add-member" | "remove-member")) = action {
         db.set_membership(&args[1], &args[2], command == "add-member")?;
         println!("Project membership updated.");
+        return Ok(());
+    }
+    if action == Some("set-role") {
+        db.set_role(&args[1], &args[2], args[3].parse()?)?;
+        println!("Project role updated.");
         return Ok(());
     }
     if action == Some("set-password") {

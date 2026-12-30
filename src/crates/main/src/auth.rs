@@ -337,7 +337,77 @@ mod tests {
             .status(),
             404
         );
-        db.set_membership("APP", "peer", false).unwrap();
+        let members = format!("/projects/{id}/members");
+        let peer_path = format!("{members}/peer");
+        let viewer = r#"{"role":"viewer"}"#;
+        let admin = r#"{"role":"admin"}"#;
+        assert_eq!(
+            json(send(&app, "GET", "/projects", &owner, "").await).await[0]["my_role"],
+            "admin"
+        );
+        assert_eq!(
+            json(send(&app, "GET", &format!("/projects/{id}"), &peer, "").await).await["my_role"],
+            "member"
+        );
+        assert_eq!(
+            send(&app, "GET", &members, &outsider, "").await.status(),
+            404
+        );
+        assert_eq!(
+            send(&app, "PUT", &peer_path, &peer, admin).await.status(),
+            403
+        );
+        assert_eq!(
+            send(&app, "DELETE", &format!("{members}/owner"), &owner, "")
+                .await
+                .status(),
+            403
+        );
+        assert_eq!(
+            send(&app, "PUT", &peer_path, &owner, viewer).await.status(),
+            204
+        );
+        db.set_membership("APP", "peer", true).unwrap();
+        db.rebuild().unwrap();
+        assert_eq!(
+            json(send(&app, "GET", "/projects", &peer, "").await).await[0]["my_role"],
+            "viewer"
+        );
+        assert_eq!(
+            json(send(&app, "GET", &members, &peer, "").await).await[1]["role"],
+            "viewer"
+        );
+        assert_eq!(send(&app, "GET", &comments, &peer, "").await.status(), 200);
+        for (method, endpoint, body) in [
+            ("PUT", peer_path.clone(), admin),
+            ("POST", "/issues".into(), create.as_str()),
+            ("PATCH", url.clone(), r#"{"version":2,"title":"Denied"}"#),
+            (
+                "PUT",
+                format!("{url}/assignee"),
+                r#"{"version":2,"user_id":"peer"}"#,
+            ),
+            ("POST", format!("{url}/subtasks"), r#"{"title":"Denied"}"#),
+            ("POST", comments.clone(), post),
+        ] {
+            assert_eq!(
+                send(&app, method, &endpoint, &peer, body).await.status(),
+                403,
+                "{method} {endpoint}"
+            );
+        }
+        assert_eq!(
+            send(&app, "DELETE", &peer_path, &owner, "").await.status(),
+            204
+        );
+        assert_eq!(
+            send(&app, "PUT", &peer_path, &owner, admin).await.status(),
+            204
+        );
+        assert_eq!(
+            send(&app, "DELETE", &peer_path, &owner, "").await.status(),
+            204
+        );
         for cookie in [&outsider, &peer] {
             for endpoint in ["/issues".to_owned(), format!("/issues?project_id={id}")] {
                 assert_eq!(

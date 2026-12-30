@@ -42,6 +42,18 @@ impl Sqlite {
             tx.execute("ALTER TABLE comment_views ADD COLUMN author_id TEXT", [])
                 .map_err(storage)?;
         }
+        let has_role: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('project_members') WHERE name='role')",
+            [], |row| row.get(0),
+        ).map_err(storage)?;
+        if !has_role {
+            tx.execute(
+                "ALTER TABLE project_members ADD COLUMN role TEXT NOT NULL DEFAULT 'member'
+                CHECK(role IN ('admin','member','viewer'))",
+                [],
+            )
+            .map_err(storage)?;
+        }
         tx.commit().map_err(storage)?;
         Ok(db)
     }

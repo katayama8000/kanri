@@ -5,7 +5,7 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |
 | [`users`](#users) | Local user identities for issue assignees, authors and project members | No; this is the source of truth |
-| `project_members` | Composite primary key on project ID and user ID, indexed by user for list queries | No. Managed directly by the operator and on project creation. |
+| `project_members` | Project ID and user ID form the primary key. Each pair has an admin, member or viewer role. | No. Managed by project admins and the local operator. |
 | `password_credentials` | One unique username and salted Argon2id hash per local user ID | No |
 | `sessions` | SHA-256 token digest, user ID and absolute expiry in Unix seconds | No. Sign in again to replace a session. |
 | [`issue_events`](#issue_events) | Append-only history written by commands | No; this is the source of truth |

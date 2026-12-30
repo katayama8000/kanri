@@ -6,6 +6,8 @@ pub struct Project {
     pub id: String,
     pub key: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_role: Option<Role>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -45,15 +47,54 @@ impl ProjectEvent {
             id,
             key: key.clone(),
             name: name.clone(),
+            my_role: None,
         }
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Admin,
+    Member,
+    Viewer,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Viewer => "viewer",
+        }
+    }
+}
+impl std::str::FromStr for Role {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self, Error> {
+        match s {
+            "admin" => Ok(Self::Admin),
+            "member" => Ok(Self::Member),
+            "viewer" => Ok(Self::Viewer),
+            _ => Err(Error::Invalid("expected admin, member or viewer")),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ProjectMember {
+    pub user_id: String,
+    pub display_name: String,
+    pub role: Role,
+}
+
 pub trait ProjectRepository: Send + Sync {
+    fn change_member(&self, project: &str, user: &str, role: Option<Role>) -> Result<(), Error>;
     fn create_project(&self, id: &str, event: &ProjectEvent) -> Result<(), Error>;
 }
 
 pub trait ProjectReader: Send + Sync {
+    fn members(&self, project: &str) -> Result<Vec<ProjectMember>, Error>;
     fn get_project(&self, id: &str) -> Result<Option<Project>, Error>;
     fn list_projects(&self, limit: u32, offset: u32) -> Result<Vec<Project>, Error>;
 }

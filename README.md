@@ -44,17 +44,37 @@ user, `null` in open demo mode, or HTTP 401 when sign-in is required. DELETE
 
 ## Project access
 
-When signed in, creating a project also adds you as its first member.
+When signed in, you can see your role beside each project in the sidebar.
+Select a project to see **Your role** and its permissions. Open **Members**
+to see teammates and your own row marked **(you)**.
+
+| Role | Read issues and comments | Edit issues and post comments | Manage other members |
+| --- | --- | --- | --- |
+| Admin | Yes | Yes | Yes |
+| Member | Yes | Yes | No |
+| Viewer | Yes | No | No |
+
+Signed-in project creators become Admins. Existing memberships default to Member.
+Admins can add users, change roles and remove other members in the preview.
+The local operator can bootstrap or recover admin access with `set-role`.
+
 For existing projects, the local database operator must grant access explicitly.
 Use the project key and the UUID from `create-user` against the server's database.
 
 ```sh
 cargo run --locked -- add-member APP USER_ID
+cargo run --locked -- set-role APP USER_ID admin
 cargo run --locked -- remove-member APP USER_ID
 ```
 
-Both commands are safe to repeat. Changes take effect on the next request,
-including for active sessions. Membership survives projection rebuilds.
+`add-member` preserves existing roles. `set-role` grants or updates access using
+`admin`, `member` or `viewer`. Changes take effect on the next request,
+including for active sessions. Refresh the preview to see changes.
+Project list and detail responses include `my_role` when signed in.
+GET `/projects/{id}/members` lists members. Admins can PUT a JSON body such as
+`{"role":"viewer"}` or DELETE at `/projects/{id}/members/{user_id}`.
+Insufficient permissions within a visible project return HTTP 403.
+Membership survives projection rebuilds.
 Project and issue lists only include accessible records. Direct requests for
 inaccessible records return HTTP 404. Subtasks and comments use the parent
 issue's project. The local user directory remains workspace-wide.
@@ -99,12 +119,12 @@ demo_db="$(mktemp -d)/demo.sqlite3"
 KANRI_DB_PATH="$demo_db" cargo run --locked -- create-user "Demo"
 KANRI_DB_PATH="$demo_db" cargo run --locked -- set-password USER_ID demo
 make seed DEMO_DB="$demo_db"
-KANRI_DB_PATH="$demo_db" cargo run --locked -- add-member APP USER_ID
-KANRI_DB_PATH="$demo_db" cargo run --locked -- add-member CORE USER_ID
+KANRI_DB_PATH="$demo_db" cargo run --locked -- set-role APP USER_ID admin
+KANRI_DB_PATH="$demo_db" cargo run --locked -- set-role CORE USER_ID viewer
 make preview DEMO_DB="$demo_db" DEMO_ADDR=127.0.0.1:18764
 ```
 
-After signing in, check that the ten sample issues appear. Select **Sign out**
+After signing in, check that the ten sample issues appear. Compare Product (Admin) with Platform (Viewer). Select **Sign out**
 to return to the login form.
 
 ## Local users
