@@ -5,6 +5,7 @@ edition = "2024"
 
 [workspace]
 members = ["src/crates/domain", "src/crates/command", "src/crates/query", "src/crates/infrastructure", "src/crates/api", "src/crates/main"]
+default-members = [".", "src/crates/*"]
 resolver = "3"
 
 [workspace.dependencies]
