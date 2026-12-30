@@ -5,3 +5,7 @@ edition = "2024"
 
 [dependencies]
 serde.workspace = true
+
+[[test]]
+name = "issue_replay"
+path = "tests/issue_replay.test.rs"
