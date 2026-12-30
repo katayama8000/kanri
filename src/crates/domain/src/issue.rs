@@ -1,4 +1,7 @@
-use crate::Error;
+use crate::{
+    Error,
+    planning::{DueDate, Planning, PlanningPatch, Priority},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,10 +24,18 @@ pub enum IssueEvent {
         description: String,
         #[serde(default = "legacy_created_status")]
         initial_status: Status,
+        #[serde(flatten)]
+        planning: Planning,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         assignment: Option<IssueAssignment>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent_id: Option<String>,
+    },
+    PriorityChanged {
+        priority: Option<Priority>,
+    },
+    DueDateChanged {
+        due_date: Option<DueDate>,
     },
     TitleChanged {
         title: String,
@@ -52,6 +63,8 @@ pub struct Issue {
     pub description: String,
     pub status: Status,
     pub version: u64,
+    #[serde(flatten)]
+    pub planning: Planning,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,16 +77,30 @@ pub struct Issue {
 
 impl Issue {
     pub fn create(title: String, description: String) -> Result<IssueEvent, Error> {
+        Self::create_planned(title, description, Planning::default())
+    }
+
+    pub fn create_planned(
+        title: String,
+        description: String,
+        planning: Planning,
+    ) -> Result<IssueEvent, Error> {
         Ok(IssueEvent::Created {
             title: valid_title(title)?,
             description,
+            planning,
             initial_status: Status::Backlog,
             assignment: None,
             parent_id: None,
         })
     }
 
-    pub fn create_subtask(&self, title: String, description: String) -> Result<IssueEvent, Error> {
+    pub fn create_subtask(
+        &self,
+        title: String,
+        description: String,
+        planning: Planning,
+    ) -> Result<IssueEvent, Error> {
         if self.parent_id.is_some() {
             return Err(Error::Invalid("subtasks cannot have subtasks"));
         }
@@ -83,6 +110,7 @@ impl Issue {
             initial_status: Status::Backlog,
             assignment: None,
             parent_id: Some(self.id.clone()),
+            planning,
         })
     }
 
@@ -108,6 +136,21 @@ impl Issue {
         Ok(events)
     }
 
+    pub fn plan(&self, patch: PlanningPatch) -> Vec<IssueEvent> {
+        let mut changes = Vec::new();
+        if let Some(priority) = patch.priority
+            && priority != self.planning.priority
+        {
+            changes.push(IssueEvent::PriorityChanged { priority });
+        }
+        if let Some(due_date) = patch.due_date
+            && due_date != self.planning.due_date
+        {
+            changes.push(IssueEvent::DueDateChanged { due_date });
+        }
+        changes
+    }
+
     pub fn change_assignee(&self, assignee_id: Option<String>) -> Vec<IssueEvent> {
         if self.assignee_id == assignee_id {
             return Vec::new();
@@ -124,6 +167,7 @@ impl Issue {
             title,
             description,
             initial_status,
+            planning,
             assignment,
             parent_id,
         } = first
@@ -136,6 +180,7 @@ impl Issue {
             description,
             status: initial_status,
             version: 1,
+            planning,
             project_id: assignment.as_ref().map(|a| a.project_id.clone()),
             key: assignment.map(|a| a.key),
             parent_id,
@@ -143,6 +188,8 @@ impl Issue {
         };
         for event in iter {
             match event {
+                IssueEvent::PriorityChanged { priority } => issue.planning.priority = priority,
+                IssueEvent::DueDateChanged { due_date } => issue.planning.due_date = due_date,
                 IssueEvent::TitleChanged { title } => issue.title = title,
                 IssueEvent::DescriptionChanged { description } => issue.description = description,
                 IssueEvent::StatusChanged { status } => issue.status = status,
@@ -167,6 +214,8 @@ fn valid_title(title: String) -> Result<String, Error> {
 
 #[derive(Clone, Debug)]
 pub struct ListIssues {
+    pub q: Option<String>,
+    pub assignee_id: Option<String>,
     pub limit: u32,
     pub offset: Option<u32>,
     pub cursor: Option<i64>,
@@ -207,10 +256,26 @@ pub trait IssueRepository: Send + Sync {
         parent_id: &str,
         title: String,
         description: String,
+    ) -> Result<Option<IssueAssignment>, Error> {
+        self.create_planned_subtask(id, parent_id, title, description, Planning::default())
+    }
+    fn create_planned_subtask(
+        &self,
+        id: &str,
+        parent_id: &str,
+        title: String,
+        description: String,
+        planning: Planning,
     ) -> Result<Option<IssueAssignment>, Error>;
 }
 
 pub trait IssueReader: Send + Sync {
+    fn activity(
+        &self,
+        id: &str,
+        after: u64,
+        limit: u32,
+    ) -> Result<Vec<crate::activity::Activity>, Error>;
     fn get(&self, id: &str) -> Result<Option<Issue>, Error>;
     fn get_by_key(&self, key: &str) -> Result<Option<Issue>, Error>;
     fn list(&self, request: ListIssues) -> Result<IssuePage, Error>;

@@ -155,7 +155,8 @@ KANRI_DB_PATH=kanri-demo.sqlite3 cargo run -- create-user "Another Demo User"
 | POST | `/issues` | Create an issue with a title and optional description |
 | GET | `/issues?status=todo&limit=50` | List issues, newest first; filter by status if needed |
 | GET | `/issues/{id}` | Get one issue |
-| PATCH | `/issues/{id}` | Change its title, description, or status using its expected version |
+| PATCH | `/issues/{id}` | Change its title, description, status, priority or due date using its expected version |
+| GET | `/issues/{id}/activity` | Read projected changes in ascending version order |
 
 ```sh
 curl -sS http://127.0.0.1:8080/issues \
@@ -172,7 +173,45 @@ curl -sS -X PATCH http://127.0.0.1:8080/issues/ISSUE_ID \
 
 Writes return the committed event stream version. A stale edit returns HTTP 409. A read immediately after a write may return an older version or HTTP 404 for a newly created issue. Poll until the read model reaches the returned version when you need to observe the change. The fixed workflow has five statuses: `backlog`, `todo`, `in_progress`, `done`, and `canceled`. New issues start in `backlog`. Older `open` and `closed` values are still accepted and are returned as `todo` and `done`.
 
+### Priority and due date
+
+Issue and subtask creation accept optional `priority` and `due_date` fields.
+Priority is `low`, `medium` or `high`. A due date is a calendar date in
+`YYYY-MM-DD` format with no time zone. Both fields default to `null`, including
+for older issues. On PATCH, omit a field to preserve it or send `null` to clear it.
+
+```sh
+curl -sS -X PATCH http://127.0.0.1:8080/issues/ISSUE_ID \
+  -H 'Content-Type: application/json' \
+  -d '{"version":2,"priority":"high","due_date":"2028-02-29"}'
+```
+
+Each changed field increments the version once. Use the returned version for
+the next edit. An unchanged value produces no event.
+
+### Issue activity
+
+```sh
+curl -sS 'http://127.0.0.1:8080/issues/ISSUE_ID/activity?after_version=0&limit=50'
+```
+
+Each entry contains `version`, `action`, a readable `summary`, `actor_id` and
+`occurred_at` (Unix milliseconds). Unknown historical metadata and anonymous
+actors are `null`. Comments have their own endpoint. Pass the last version as
+`after_version` for the next page (limit 1–100, default 50). Activity may briefly
+lag behind the issue view.
+
 ### Filter and page through issues
+
+Issue and subtask lists accept `q` for literal title substrings (up to 200
+characters, ASCII case-insensitive). Use `assignee_id=USER_ID` for one user
+or `assignee_id=unassigned` for issues without an assignee. Combine these
+with `status` and `project_id`. Drop the cursor when changing any filter.
+
+```sh
+curl -sS 'http://127.0.0.1:8080/issues?q=search&assignee_id=unassigned&status=todo'
+```
+
 
 ```sh
 curl -i 'http://127.0.0.1:8080/issues?status=todo&limit=2'
@@ -272,7 +311,11 @@ The script sets SQLite to query-only mode. The output shows the latest 20 issues
 
 ## Rebuild the read model
 
-Stop the server, then run `cargo run -- rebuild` with the same database path. This rebuilds issue, project, and comment views without modifying their event logs.
+See [Event sourcing boundaries](architecture.md#event-sourcing-boundaries) for
+a feature-by-feature breakdown. User accounts, project roles, credentials and
+sessions are stored directly and survive a rebuild.
+
+Stop the server, then run `cargo run -- rebuild` with the same database path. This rebuilds issue, activity, project, and comment views without modifying their event logs.
 
 ## Roadmap
 
@@ -292,4 +335,4 @@ See [architecture.md](architecture.md) for the diagrams and [design.md](design.m
 
 ## Verify Issue events
 
-Run `cargo test -p kanri-domain --test issue_replay` to check all 16,105 sequences of up to four events from 11 representative examples. This test also runs with `cargo test`.
+Run `cargo test -p kanri-domain --test issue_replay` to check all 54,241 sequences of up to four events from 15 representative examples. This test also runs with `cargo test`.

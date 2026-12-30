@@ -184,6 +184,8 @@ fn old_statuses_read_and_replay_without_rewriting_history() {
 
 fn list_request() -> ListIssues {
     ListIssues {
+        q: None,
+        assignee_id: None,
         limit: 50,
         offset: None,
         cursor: None,
@@ -438,10 +440,7 @@ fn subtasks_inherit_project_and_replay_without_changing_the_parent() {
     db.catch_up().unwrap();
     let request = ListIssues {
         limit: 1,
-        offset: None,
-        cursor: None,
-        status: None,
-        project_id: None,
+        ..list_request()
     };
     let page = db.list_subtasks("parent", request.clone()).unwrap();
     assert_eq!(page.issues[0].id, "two");
@@ -547,4 +546,96 @@ fn existing_comment_views_upgrade_without_inventing_an_author() {
     assert_eq!(comments[0].author_id, None);
     upgraded.rebuild().unwrap();
     assert_eq!(upgraded.list_comments("legacy", 10, 0).unwrap(), comments);
+}
+
+#[test]
+fn title_and_assignee_filters_run_before_pagination() {
+    use kanri_domain::user::{User, UserRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    db.insert_user(&User::create("user".into(), "Pat").unwrap())
+        .unwrap();
+    for (id, title, assigned) in [
+        ("old", "Fix 100%_完了", true),
+        ("unassigned", "Fix 100%_完了", false),
+        ("new", "FIX 100%_完了", true),
+        ("decoy", "Fix 1000 完了", true),
+        ("description", "Other", true),
+    ] {
+        let mut events = vec![Issue::create(title.into(), "Fix 100%_完了".into()).unwrap()];
+        if assigned {
+            events.push(IssueEvent::AssigneeChanged {
+                assignee_id: Some("user".into()),
+            });
+        }
+        db.append(id, 0, &events).unwrap();
+    }
+    db.catch_up().unwrap();
+    let request = ListIssues {
+        limit: 1,
+        q: Some("fix 100%_完了".into()),
+        assignee_id: Some("user".into()),
+        ..list_request()
+    };
+    let first = db.list(request.clone()).unwrap();
+    assert_eq!(first.issues[0].id, "new");
+    let second = db
+        .list(ListIssues {
+            cursor: Some(first.next_cursor.unwrap()),
+            ..request.clone()
+        })
+        .unwrap();
+    assert_eq!(second.issues[0].id, "old");
+    assert!(second.next_cursor.is_none());
+    let free = db
+        .list(ListIssues {
+            assignee_id: Some("unassigned".into()),
+            ..request
+        })
+        .unwrap();
+    assert_eq!(free.issues[0].id, "unassigned");
+    let activity = db.activity("new", 1, 10).unwrap();
+    assert_eq!(activity[0].summary, "Assigned to user");
+}
+
+#[test]
+fn backfills_existing_activity_without_fabricating_metadata() {
+    let fixture = Fixture::new();
+    let conn = rusqlite::Connection::open(fixture.0.join("test.sqlite3")).unwrap();
+    conn.execute_batch("CREATE TABLE issue_events(
+        position INTEGER PRIMARY KEY AUTOINCREMENT, issue_id TEXT NOT NULL,
+        version INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(issue_id,version));
+        CREATE TABLE issue_views(issue_id TEXT PRIMARY KEY,issue_json TEXT NOT NULL,created_position INTEGER NOT NULL);
+        CREATE TABLE issue_projection_checkpoint(id INTEGER PRIMARY KEY,position INTEGER NOT NULL);
+        INSERT INTO issue_projection_checkpoint VALUES(1,1);").unwrap();
+    let event = r#"{"type":"created","title":"Before","description":""}"#;
+    let view = r#"{"id":"old","title":"Before","description":"","status":"open","version":1}"#;
+    conn.execute("INSERT INTO issue_events VALUES(1,'old',1,?)", [event])
+        .unwrap();
+    conn.execute("INSERT INTO issue_views VALUES('old',?,1)", [view])
+        .unwrap();
+    drop(conn);
+    let db = fixture.open();
+    db.catch_up().unwrap();
+    let issue = db.get("old").unwrap().unwrap();
+    assert_eq!(issue.planning, Default::default());
+    let old = db.activity("old", 0, 10).unwrap();
+    assert_eq!(old.len(), 1);
+    assert_eq!(old[0].actor_id, None);
+    assert_eq!(old[0].occurred_at, None);
+    db.append(
+        "old",
+        1,
+        &[IssueEvent::StatusChanged {
+            status: Status::InProgress,
+        }],
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    let history = db.activity("old", 0, 10).unwrap();
+    assert_eq!(history[0], old[0]);
+    assert_eq!(history[1].summary, "Changed status to in progress");
+    assert!(history[1].occurred_at.is_some());
+    db.rebuild().unwrap();
+    assert_eq!(history, db.activity("old", 0, 10).unwrap());
 }

@@ -10,6 +10,27 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeSet;
 
 impl Sqlite {
+    fn insert_event(
+        &self,
+        tx: &Connection,
+        id: &str,
+        version: u64,
+        event: &IssueEvent,
+    ) -> Result<(), Error> {
+        tx.execute(
+            "INSERT INTO issue_events(issue_id,version,payload,actor_id,occurred_at)
+            VALUES (?,?,?,?,CAST(unixepoch('subsec') * 1000 AS INTEGER))",
+            params![
+                id,
+                version,
+                serde_json::to_string(event).map_err(storage)?,
+                self.actor
+            ],
+        )
+        .map_err(storage)?;
+        Ok(())
+    }
+
     /// Returns the number of log positions consumed, not the number of issues changed.
     pub fn project_batch(&self) -> Result<usize, Error> {
         let mut conn = self.connect()?;
@@ -106,11 +127,7 @@ impl IssueRepository for Sqlite {
                 }
             }
             version += 1;
-            tx.execute(
-                "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, ?, ?)",
-                params![id, version, serde_json::to_string(event).map_err(storage)?],
-            )
-            .map_err(storage)?;
+            self.insert_event(&tx, id, version, event)?;
         }
         tx.commit().map_err(storage)?;
         if !events.is_empty() {
@@ -134,22 +151,19 @@ impl IssueRepository for Sqlite {
         self.require_project_write(&tx, project_id)?;
         let chosen = allocate_assignment(&tx, project_id)?;
         *assignment = Some(chosen.clone());
-        tx.execute(
-            "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, 1, ?)",
-            params![id, serde_json::to_string(&event).map_err(storage)?],
-        )
-        .map_err(storage)?;
+        self.insert_event(&tx, id, 1, &event)?;
         tx.commit().map_err(storage)?;
         (self.event_committed)();
         Ok(chosen)
     }
 
-    fn create_subtask(
+    fn create_planned_subtask(
         &self,
         id: &str,
         parent_id: &str,
         title: String,
         description: String,
+        planning: kanri_domain::planning::Planning,
     ) -> Result<Option<IssueAssignment>, Error> {
         let mut conn = self.connect()?;
         let tx = conn
@@ -161,7 +175,7 @@ impl IssueRepository for Sqlite {
         let parent = Issue::replay(parent_id.into(), history)
             .map_err(storage)?
             .ok_or(Error::NotFound)?;
-        let mut event = parent.create_subtask(title, description)?;
+        let mut event = parent.create_subtask(title, description, planning)?;
         let chosen = parent
             .project_id
             .as_deref()
@@ -170,11 +184,7 @@ impl IssueRepository for Sqlite {
         if let IssueEvent::Created { assignment, .. } = &mut event {
             *assignment = chosen.clone();
         }
-        tx.execute(
-            "INSERT INTO issue_events(issue_id, version, payload) VALUES (?, 1, ?)",
-            params![id, serde_json::to_string(&event).map_err(storage)?],
-        )
-        .map_err(storage)?;
+        self.insert_event(&tx, id, 1, &event)?;
         tx.commit().map_err(storage)?;
         (self.event_committed)();
         Ok(chosen)
@@ -213,6 +223,14 @@ fn allocate_assignment(tx: &Connection, project_id: &str) -> Result<IssueAssignm
 }
 
 impl IssueReader for Sqlite {
+    fn activity(
+        &self,
+        id: &str,
+        after: u64,
+        limit: u32,
+    ) -> Result<Vec<kanri_domain::activity::Activity>, Error> {
+        self.read_activity(id, after, limit)
+    }
     fn get(&self, id: &str) -> Result<Option<Issue>, Error> {
         let data = self
             .connect()?
@@ -287,6 +305,10 @@ fn list_views(
                AND (?6 IS NULL OR json_extract(issue_json, '$.parent_id') = ?6)
                AND (?7 IS NULL OR json_extract(issue_json, '$.project_id') IN
                     (SELECT project_id FROM project_members WHERE user_id = ?7))
+               AND (?8 IS NULL OR instr(lower(json_extract(issue_json, '$.title')),lower(?8)) > 0)
+               AND (?9 IS NULL OR
+                    (?9 = 'unassigned' AND json_extract(issue_json, '$.assignee_id') IS NULL)
+                    OR json_extract(issue_json, '$.assignee_id') = ?9)
              ORDER BY created_position DESC LIMIT ?3 OFFSET ?4",
         )
         .map_err(storage)?;
@@ -299,7 +321,9 @@ fn list_views(
                 request.offset.unwrap_or(0),
                 request.project_id,
                 parent_id,
-                actor
+                actor,
+                request.q,
+                request.assignee_id
             ],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
         )

@@ -1,3 +1,4 @@
+mod activity;
 pub mod auth;
 mod comment;
 mod issue;
