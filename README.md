@@ -2,6 +2,10 @@
 
 Kanri is a task tracker for teams. The current prototype supports issues, projects, subtasks, and issue comments. It uses Rust, Axum, and SQLite.
 
+[Manage issues. Help cats.](cat.md) Read the plan for free self-hosting, optional paid hosting, maintainer pay, and a public ledger for cat support.
+
+Follow the [v0.1.0 milestone](https://github.com/katayama8000/kanri/milestone/1) or pick a [good first issue](https://github.com/katayama8000/kanri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
 ## Quick start
 
 Run this from the repository root. No Docker or external database is required.
