@@ -58,6 +58,31 @@ seed again does not duplicate the sample records or overwrite edits. These
 targets use `kanri-demo.sqlite3`, separate from the normal database. Override
 `DEMO_ADDR` if port 8080 is busy, for example `make demo DEMO_ADDR=127.0.0.1:8081`.
 
+### Sign-in demo
+
+Open <http://localhost:18764/> in Chrome while the sign-in demo is running.
+
+| Username | Password |
+| --- | --- |
+| `demo` | `kanri-demo-12345` |
+
+Use these public example credentials only with disposable local data.
+`make demo` does not create this account automatically.
+
+To recreate the demo after the temporary server stops, run these commands
+from the repository root in the same terminal. Replace `USER_ID` with the
+UUID printed by `create-user` and enter the example password twice when prompted.
+
+```sh
+demo_db="$(mktemp -d)/demo.sqlite3"
+KANRI_DB_PATH="$demo_db" cargo run --locked -- create-user "Demo"
+KANRI_DB_PATH="$demo_db" cargo run --locked -- set-password USER_ID demo
+make demo DEMO_DB="$demo_db" DEMO_ADDR=127.0.0.1:18764
+```
+
+After signing in, check that the ten sample issues appear. Select **Sign out**
+to return to the login form.
+
 ## Local users
 
 ```sh
