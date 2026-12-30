@@ -11,6 +11,7 @@ const SCHEMA: &str = include_str!("../../../../sql/create.sql");
 #[derive(Clone)]
 pub struct Sqlite {
     path: PathBuf,
+    pub(crate) actor: Option<String>,
     pub(crate) event_committed: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -20,13 +21,28 @@ impl Sqlite {
         event_committed: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let db = Self {
+            actor: None,
             path: path.as_ref().into(),
             event_committed: Arc::new(event_committed),
         };
-        let conn = db.connect()?;
+        let mut conn = db.connect()?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(storage)?;
         conn.execute_batch(SCHEMA).map_err(storage)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        // Existing databases have anonymous comment rows. Leave their authors unset.
+        let has_author: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('comment_views') WHERE name='author_id')",
+            [],
+            |row| row.get(0),
+        ).map_err(storage)?;
+        if !has_author {
+            tx.execute("ALTER TABLE comment_views ADD COLUMN author_id TEXT", [])
+                .map_err(storage)?;
+        }
+        tx.commit().map_err(storage)?;
         Ok(db)
     }
     pub(crate) fn connect(&self) -> Result<Connection, Error> {

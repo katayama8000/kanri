@@ -1,7 +1,7 @@
 use crate::{ApiError, blocking};
 use axum::{
-    Json, Router,
-    extract::{Path, Query, State},
+    Extension, Json, Router,
+    extract::{Path, Query},
     http::{HeaderMap, HeaderValue, StatusCode},
     routing::{get, put},
 };
@@ -10,13 +10,7 @@ use kanri_domain::issue::{Issue, ListIssues, Status};
 use kanri_query::issue::IssueQueries;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone)]
-struct AppState {
-    commands: IssueCommands,
-    queries: IssueQueries,
-}
-
-pub fn router(commands: IssueCommands, queries: IssueQueries) -> Router {
+pub fn router() -> Router {
     Router::new()
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/issues", get(list).post(create))
@@ -27,7 +21,6 @@ pub fn router(commands: IssueCommands, queries: IssueQueries) -> Router {
             get(list_subtasks).post(create_subtask),
         )
         .route("/issues/by-key/{key}", get(show_by_key))
-        .with_state(AppState { commands, queries })
 }
 
 #[derive(Deserialize)]
@@ -77,25 +70,21 @@ struct Page {
     project_id: Option<String>,
 }
 async fn create(
-    State(state): State<AppState>,
+    Extension(commands): Extension<IssueCommands>,
     Json(input): Json<Create>,
 ) -> Result<(StatusCode, Json<Committed>), ApiError> {
     let id = uuid::Uuid::new_v4().to_string();
     let response = blocking(move || {
         if let Some(project_id) = input.project_id {
-            let assignment = state.commands.create_in_project(
-                &id,
-                &project_id,
-                input.title,
-                input.description,
-            )?;
+            let assignment =
+                commands.create_in_project(&id, &project_id, input.title, input.description)?;
             return Ok(Committed {
                 id,
                 version: 1,
                 key: Some(assignment.key),
             });
         }
-        let version = state.commands.create(&id, input.title, input.description)?;
+        let version = commands.create(&id, input.title, input.description)?;
         Ok(Committed {
             id,
             version,
@@ -106,12 +95,12 @@ async fn create(
     Ok((StatusCode::CREATED, Json(response)))
 }
 async fn edit(
-    State(state): State<AppState>,
+    Extension(commands): Extension<IssueCommands>,
     Path(id): Path<String>,
     Json(input): Json<Edit>,
 ) -> Result<Json<Committed>, ApiError> {
     blocking(move || {
-        let version = state.commands.edit(
+        let version = commands.edit(
             &id,
             input.version,
             input.title,
@@ -128,14 +117,12 @@ async fn edit(
     .map(Json)
 }
 async fn set_assignee(
-    State(state): State<AppState>,
+    Extension(commands): Extension<IssueCommands>,
     Path(id): Path<String>,
     Json(input): Json<SetAssignee>,
 ) -> Result<Json<Committed>, ApiError> {
     blocking(move || {
-        let version = state
-            .commands
-            .set_assignee(&id, input.version, input.user_id)?;
+        let version = commands.set_assignee(&id, input.version, input.user_id)?;
         Ok(Committed {
             id,
             version,
@@ -147,31 +134,29 @@ async fn set_assignee(
 }
 
 async fn show(
-    State(state): State<AppState>,
+    Extension(queries): Extension<IssueQueries>,
     Path(id): Path<String>,
 ) -> Result<Json<Issue>, ApiError> {
-    blocking(move || state.queries.get(&id)).await.map(Json)
+    blocking(move || queries.get(&id)).await.map(Json)
 }
 async fn show_by_key(
-    State(state): State<AppState>,
+    Extension(queries): Extension<IssueQueries>,
     Path(key): Path<String>,
 ) -> Result<Json<Issue>, ApiError> {
-    blocking(move || state.queries.get_by_key(&key.to_ascii_uppercase()))
+    blocking(move || queries.get_by_key(&key.to_ascii_uppercase()))
         .await
         .map(Json)
 }
 
 async fn create_subtask(
-    State(state): State<AppState>,
+    Extension(commands): Extension<IssueCommands>,
     Path(parent_id): Path<String>,
     Json(input): Json<CreateSubtask>,
 ) -> Result<(StatusCode, Json<Committed>), ApiError> {
     let id = uuid::Uuid::new_v4().to_string();
     let response = blocking(move || {
         let assignment =
-            state
-                .commands
-                .create_subtask(&id, &parent_id, input.title, input.description)?;
+            commands.create_subtask(&id, &parent_id, input.title, input.description)?;
         Ok(Committed {
             id,
             version: 1,
@@ -183,22 +168,22 @@ async fn create_subtask(
 }
 
 async fn list(
-    State(state): State<AppState>,
+    Extension(queries): Extension<IssueQueries>,
     Query(page): Query<Page>,
 ) -> Result<(HeaderMap, Json<Vec<Issue>>), ApiError> {
-    list_page(state, page, None).await
+    list_page(queries, page, None).await
 }
 
 async fn list_subtasks(
-    State(state): State<AppState>,
+    Extension(queries): Extension<IssueQueries>,
     Path(parent_id): Path<String>,
     Query(page): Query<Page>,
 ) -> Result<(HeaderMap, Json<Vec<Issue>>), ApiError> {
-    list_page(state, page, Some(parent_id)).await
+    list_page(queries, page, Some(parent_id)).await
 }
 
 async fn list_page(
-    state: AppState,
+    queries: IssueQueries,
     page: Page,
     parent_id: Option<String>,
 ) -> Result<(HeaderMap, Json<Vec<Issue>>), ApiError> {
@@ -211,8 +196,8 @@ async fn list_page(
             project_id: page.project_id,
         };
         match parent_id {
-            Some(id) => state.queries.list_subtasks(&id, request),
-            None => state.queries.list(request),
+            Some(id) => queries.list_subtasks(&id, request),
+            None => queries.list(request),
         }
     })
     .await?;

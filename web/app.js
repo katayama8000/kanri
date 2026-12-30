@@ -158,14 +158,19 @@ function openIssue(issue, button) {
   byId("more-subtasks").hidden = true;
   subtaskCursor = null;
   if (!issue.parent_id) loadSubtasks(issue.id, run);
-  loadComments(issue.id, run);
-  loadAssignee(issue.id, run);
+  const users = availableUsers();
+  loadComments(issue.id, run, users);
+  loadAssignee(issue.id, run, "", users);
 }
-async function loadComments(id, run) {
+async function loadComments(id, run, users = availableUsers()) {
   const more = byId("more-comments");
   more.disabled = true;
   try {
-    const { data } = await request("/issues/" + encodeURIComponent(id) + "/comments?limit=50&offset=" + commentOffset);
+    const [{ data }, directory] = await Promise.all([
+      request("/issues/" + encodeURIComponent(id) + "/comments?limit=50&offset=" + commentOffset),
+      users.catch(() => []),
+    ]);
+    const names = new Map(directory.map((user) => [user.id, user.display_name]));
     if (run !== detailRun) return;
     const list = byId("comments");
     if (!commentOffset) list.textContent = data.length ? "" : "No comments yet.";
@@ -174,6 +179,11 @@ async function loadComments(id, run) {
       const date = new Date(comment.created_at);
       const time = node("time", "", dateFormat.format(date));
       time.dateTime = date.toISOString();
+      if (comment.author_id) {
+        const author = node("strong", "", names.get(comment.author_id) ?? comment.author_id);
+        author.title = comment.author_id;
+        card.append(author, " · ");
+      }
       card.append(time, node("p", "", comment.body));
       list.append(card);
     }
@@ -267,7 +277,7 @@ async function availableUsers() {
   }
 }
 
-async function loadAssignee(id, run, message = "") {
+async function loadAssignee(id, run, message = "", directory = availableUsers()) {
   const select = byId("assignee");
   const notice = byId("assignee-notice");
   assigneeIssue = null;
@@ -277,7 +287,7 @@ async function loadAssignee(id, run, message = "") {
   notice.textContent = "";
   try {
     const [{ data: issue }, users] = await Promise.all([
-      request("/issues/" + encodeURIComponent(id)), availableUsers(),
+      request("/issues/" + encodeURIComponent(id)), directory,
     ]);
     if (run !== detailRun) return;
     const unassigned = node("option", "", "Unassigned");

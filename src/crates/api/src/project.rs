@@ -1,7 +1,7 @@
 use crate::{ApiError, blocking};
 use axum::{
-    Json, Router,
-    extract::{Path, Query, State},
+    Extension, Json, Router,
+    extract::{Path, Query},
     http::StatusCode,
     routing::get,
 };
@@ -10,17 +10,10 @@ use kanri_domain::project::Project;
 use kanri_query::project::ProjectQueries;
 use serde::Deserialize;
 
-#[derive(Clone)]
-struct ProjectState {
-    commands: ProjectCommands,
-    queries: ProjectQueries,
-}
-
-pub fn router(commands: ProjectCommands, queries: ProjectQueries) -> Router {
+pub fn router() -> Router {
     Router::new()
         .route("/projects", get(list).post(create))
         .route("/projects/{id}", get(show))
-        .with_state(ProjectState { commands, queries })
 }
 
 #[derive(Deserialize)]
@@ -37,28 +30,24 @@ struct List {
 }
 
 async fn create(
-    State(state): State<ProjectState>,
+    Extension(commands): Extension<ProjectCommands>,
     Json(input): Json<Create>,
 ) -> Result<(StatusCode, Json<Project>), ApiError> {
     let id = uuid::Uuid::new_v4().to_string();
-    let item = blocking(move || state.commands.create(id, input.key, input.name)).await?;
+    let item = blocking(move || commands.create(id, input.key, input.name)).await?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 async fn show(
-    State(state): State<ProjectState>,
+    Extension(queries): Extension<ProjectQueries>,
     Path(id): Path<String>,
 ) -> Result<Json<Project>, ApiError> {
-    blocking(move || state.queries.get(&id)).await.map(Json)
+    blocking(move || queries.get(&id)).await.map(Json)
 }
 async fn list(
-    State(state): State<ProjectState>,
+    Extension(queries): Extension<ProjectQueries>,
     Query(input): Query<List>,
 ) -> Result<Json<Vec<Project>>, ApiError> {
-    blocking(move || {
-        state
-            .queries
-            .list(input.limit.unwrap_or(50), input.offset.unwrap_or(0))
-    })
-    .await
-    .map(Json)
+    blocking(move || queries.list(input.limit.unwrap_or(50), input.offset.unwrap_or(0)))
+        .await
+        .map(Json)
 }

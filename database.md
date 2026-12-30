@@ -4,7 +4,8 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |
-| [`users`](#users) | Local user identities for issue assignees and future authorship and membership | No; this is the source of truth |
+| [`users`](#users) | Local user identities for issue assignees, authors and project members | No; this is the source of truth |
+| `project_members` | Composite primary key on project ID and user ID, indexed by user for list queries | No. Managed directly by the operator and on project creation. |
 | `password_credentials` | One unique username and salted Argon2id hash per local user ID | No |
 | `sessions` | SHA-256 token digest, user ID and absolute expiry in Unix seconds | No. Sign in again to replace a session. |
 | [`issue_events`](#issue_events) | Append-only history written by commands | No; this is the source of truth |
@@ -93,7 +94,7 @@ creation event in the same write transaction.
 | `position` | INTEGER | Auto-incrementing primary key |
 | `comment_id` | TEXT | Required, unique comment UUID |
 | `issue_id` | TEXT | Required; parent issue UUID |
-| `payload` | TEXT | Required; `comment_posted` JSON with body and creation time |
+| `payload` | TEXT | Required; `comment_posted` JSON with body, creation time and optional author ID |
 
 ## comment_views
 
@@ -103,6 +104,7 @@ creation event in the same write transaction.
 | `issue_id` | TEXT | Required; index prefix for issue-specific lists |
 | `body` | TEXT | Required; original comment body |
 | `created_at` | INTEGER | Required; server time in Unix milliseconds, ascending |
+| `author_id` | TEXT | Signed-in user UUID. NULL for anonymous and historical comments. |
 | `posted_position` | INTEGER | Required, unique; breaks timestamp ties and tracks projection progress |
 
 See [sql/create.sql](sql/create.sql) for the schema, [architecture.md](architecture.md#sqlite-tables) for the data flow, and the [README](README.md#inspect-the-database) to inspect a local database.

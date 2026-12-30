@@ -8,8 +8,9 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 impl ProjectRepository for Sqlite {
     fn create_project(&self, id: &str, event: &ProjectEvent) -> Result<(), Error> {
         let ProjectEvent::Created { key, .. } = event;
-        let conn = self.connect()?;
-        let inserted = conn
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(storage)?;
+        let inserted = tx
             .execute(
                 "INSERT INTO project_events(project_id, project_key, payload) VALUES (?, ?, ?)
              ON CONFLICT(project_key) DO NOTHING",
@@ -19,6 +20,14 @@ impl ProjectRepository for Sqlite {
         if inserted == 0 {
             return Err(Error::ProjectKeyConflict);
         }
+        if let Some(actor) = &self.actor {
+            tx.execute(
+                "INSERT INTO project_members(project_id,user_id) VALUES (?,?)",
+                params![id, actor],
+            )
+            .map_err(storage)?;
+        }
+        tx.commit().map_err(storage)?;
         (self.event_committed)();
         Ok(())
     }
@@ -29,8 +38,9 @@ impl ProjectReader for Sqlite {
         let data = self
             .connect()?
             .query_row(
-                "SELECT project_json FROM project_views WHERE project_id = ?",
-                [id],
+                "SELECT project_json FROM project_views WHERE project_id = ?1
+                 AND (?2 IS NULL OR project_id IN (SELECT project_id FROM project_members WHERE user_id = ?2))",
+                params![id,self.actor],
                 |row| row.get::<_, String>(0),
             )
             .optional()
@@ -41,10 +51,14 @@ impl ProjectReader for Sqlite {
     fn list_projects(&self, limit: u32, offset: u32) -> Result<Vec<Project>, Error> {
         let conn = self.connect()?;
         let mut stmt = conn.prepare(
-            "SELECT project_json FROM project_views ORDER BY created_position DESC LIMIT ? OFFSET ?"
+            "SELECT project_json FROM project_views
+             WHERE ?1 IS NULL OR project_id IN (SELECT project_id FROM project_members WHERE user_id = ?1)
+             ORDER BY created_position DESC LIMIT ? OFFSET ?"
         ).map_err(storage)?;
         let rows = stmt
-            .query_map(params![limit, offset], |row| row.get::<_, String>(0))
+            .query_map(params![self.actor, limit, offset], |row| {
+                row.get::<_, String>(0)
+            })
             .map_err(storage)?;
         rows.map(|row| serde_json::from_str(&row.map_err(storage)?).map_err(storage))
             .collect()

@@ -34,13 +34,34 @@ case-sensitive and accept 1–64 ASCII letters, digits, dots, underscores or hyp
 Running the command again replaces that user's credentials and revokes their sessions.
 
 The first password immediately requires sign-in for all workspace APIs. Reload
-the preview to sign in. Every signed-in user can access every project. Keep the
-server on loopback until project permissions and secure remote transport are in place.
+the preview to sign in. Only project members can read or change project data.
+The server remains loopback-only.
 
 API clients can POST JSON with `username` and `password` to `/session` and retain
 the returned cookie for the examples below. GET `/session` returns the current
 user, `null` in open demo mode, or HTTP 401 when sign-in is required. DELETE
 `/session` signs out. Sessions expire after eight hours.
+
+## Project access
+
+When signed in, creating a project also adds you as its first member.
+For existing projects, the local database operator must grant access explicitly.
+Use the project key and the UUID from `create-user` against the server's database.
+
+```sh
+cargo run --locked -- add-member APP USER_ID
+cargo run --locked -- remove-member APP USER_ID
+```
+
+Both commands are safe to repeat. Changes take effect on the next request,
+including for active sessions. Membership survives projection rebuilds.
+Project and issue lists only include accessible records. Direct requests for
+inaccessible records return HTTP 404. Subtasks and comments use the parent
+issue's project. The local user directory remains workspace-wide.
+
+When signed in, supply `project_id` on issue creation. Legacy issues without
+a project stay in storage and are hidden from signed-in users. Examples below
+that omit a project or session cookie assume open demo mode.
 
 ## Browser preview
 
@@ -77,7 +98,10 @@ UUID printed by `create-user` and enter the example password twice when prompted
 demo_db="$(mktemp -d)/demo.sqlite3"
 KANRI_DB_PATH="$demo_db" cargo run --locked -- create-user "Demo"
 KANRI_DB_PATH="$demo_db" cargo run --locked -- set-password USER_ID demo
-make demo DEMO_DB="$demo_db" DEMO_ADDR=127.0.0.1:18764
+make seed DEMO_DB="$demo_db"
+KANRI_DB_PATH="$demo_db" cargo run --locked -- add-member APP USER_ID
+KANRI_DB_PATH="$demo_db" cargo run --locked -- add-member CORE USER_ID
+make preview DEMO_DB="$demo_db" DEMO_ADDR=127.0.0.1:18764
 ```
 
 After signing in, check that the ten sample issues appear. Select **Sign out**
@@ -160,7 +184,7 @@ curl -sS 'http://127.0.0.1:8080/issues?project_id=PROJECT_ID'
 curl -sS http://127.0.0.1:8080/issues/by-key/APP-1
 ```
 
-`GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Omit `project_id` to create an unassigned issue as before. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
+`GET /projects` lists projects. Issue creation returns a key like `APP-1` when `project_id` is supplied. Only open demo mode allows omitting `project_id`. Project assignment is set at issue creation; moving issues is not supported. For edits, continue to use the issue UUID. Project and issue reads may briefly lag their committed writes.
 
 ## Issue assignees
 
@@ -173,8 +197,7 @@ in issue reads when assigned.
   Send `"user_id":null` to clear the assignee. The current issue version is
   required; stale versions return HTTP 409. Unknown users return HTTP 404.
 
-The prototype checks that the assignee exists locally. It does not check
-project membership yet. Assignment does not grant access or record authorship.
+Any local user can be assigned. Assignment does not grant project membership.
 
 ## Subtasks
 
@@ -206,8 +229,9 @@ curl -sS 'http://127.0.0.1:8080/issues/ISSUE_ID/comments?limit=50&offset=0'
 A post returns HTTP 201 with the comment ID, issue ID, body, and server timestamp
 (`created_at`, Unix milliseconds). Comments appear in the list after projection,
 oldest first. The body must be nonblank and at most 10,000 characters.
-Page size is 1 to 100 (default 50). Unknown issues return HTTP 404. This
-localhost prototype does not record an authenticated author yet.
+Page size is 1 to 100 (default 50). Unknown issues return HTTP 404. Signed-in
+posts include the session user's `author_id`. Clients cannot supply this field.
+Older comments and open demo posts remain anonymous.
 
 ## Inspect the database
 
