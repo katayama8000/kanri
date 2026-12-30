@@ -89,6 +89,10 @@ that omit a project or session cookie assume open demo mode.
 
 ## Browser preview
 
+The current UI is a temporary tool for testing the backend locally. For v0.1.0,
+new features can ship through the API or CLI before they appear in the browser.
+The preview can change or be replaced.
+
 ```sh
 make demo
 ```

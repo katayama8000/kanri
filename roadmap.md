@@ -7,7 +7,7 @@ Build and verify the backend first. Keep each phase small enough to exercise ove
 | 0 | Issue API and event-sourced storage | Complete |
 | 1 | List and filter issues reliably | Complete |
 | 2 | Organize issues into projects | Complete |
-| 3 | Support small-team collaboration | Next |
+| 3 | Support small-team collaboration | In progress |
 | 4 | Build the first frontend | Deferred |
 
 ## Phase 0: Issue API and storage
@@ -48,7 +48,9 @@ Done when two users can collaborate on a shared issue and a user without project
 
 ## Phase 4: Frontend
 
-A local preview is available via `make demo`. The full frontend remains deferred.
+`make demo` runs a temporary UI for local API checks. Keep it usable for testing.
+The v0.1.0 release criteria are verified through HTTP or the CLI. Defer new screens,
+visual polish, and the Kanban board until frontend work resumes.
 
 - [ ] Start with an issue list, a detail panel, and fast keyboard navigation. Support creating an issue and changing its status without leaving the list.
 - [ ] Make pending changes and stale-write conflicts visible instead of assuming every read reflects the last write.
