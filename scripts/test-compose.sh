@@ -29,6 +29,7 @@ check_issue() {
 
 docker compose up --build -d
 wait_for_server
+docker cp "$(docker compose ps -q kanri)":/LICENSE - | tar -xOf - | cmp LICENSE -
 curl -fsS "$url/issues" | jq -e '. == []'
 id=$(curl -fsS -H 'Content-Type: application/json' -d '{"title":"Keep me"}' "$url/issues" | jq -er '.id')
 check_issue

@@ -6,6 +6,17 @@ Kanri is a task tracker for teams. The current prototype supports issues, projec
 
 Follow the [v0.1.0 milestone](https://github.com/katayama8000/kanri/milestone/1) or pick a [good first issue](https://github.com/katayama8000/kanri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
+## License
+
+Kanri is licensed under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`). You can self-host every feature for free. You pay for your
+own infrastructure. [Optional paid hosting](cat.md) covers running and maintaining
+Kanri for you.
+
+If you modify Kanri and let users interact with it over a network, prominently
+offer those users the corresponding source code of your modified version at
+no charge. See section 13 of the license.
+
 ## Quick start
 
 Run this from the repository root. No Docker or external database is required.
