@@ -311,6 +311,10 @@ The script sets SQLite to query-only mode. The output shows the latest 20 issues
 
 ## Rebuild the read model
 
+See [Event sourcing boundaries](architecture.md#event-sourcing-boundaries) for
+a feature-by-feature breakdown. User accounts, project roles, credentials and
+sessions are stored directly and survive a rebuild.
+
 Stop the server, then run `cargo run -- rebuild` with the same database path. This rebuilds issue, activity, project, and comment views without modifying their event logs.
 
 ## Roadmap

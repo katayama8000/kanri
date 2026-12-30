@@ -1,6 +1,6 @@
 # Database schema
 
-Kanri uses one SQLite file. Commands write events to the source of truth; queries read projected state. The database file and its contents are not included in this repository.
+Kanri uses one SQLite file. See [Event sourcing boundaries](architecture.md#event-sourcing-boundaries) for the features that use event logs and those that store current state directly. The database file and its contents are not included in this repository.
 
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |

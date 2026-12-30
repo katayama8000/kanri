@@ -1,6 +1,35 @@
 # Architecture
 
-Kanri is an issue tracker built with Rust, Axum, and SQLite. Commands append events; queries read a separate, derived model. Both use the same SQLite file.
+Kanri is an issue tracker built with Rust, Axum, and SQLite. Kanri uses CQRS to separate commands from queries. Each feature stores its data in the same SQLite file.
+
+## Event sourcing boundaries
+
+For event-sourced features, the event log is the source of truth. The projection
+worker builds the read models listed below. For directly stored features, the
+current rows are the source of truth.
+
+| Feature | Write model | Source of truth | Rebuilt by `cargo run -- rebuild` |
+| --- | --- | --- | --- |
+| Issues and subtasks, including status, priority, due date and assignee | Event sourcing | `issue_events` | `issue_views`, `issue_activity`, `issue_projection_checkpoint` |
+| Project creation | Event sourcing | `project_events` | `project_views` |
+| Comment posting and author ID | Event sourcing | `comment_events` | `comment_views` |
+| User IDs and display names | Direct writes | `users` | Nothing |
+| Project membership and roles | Direct writes | `project_members` | Nothing |
+| Local sign-in credentials | Direct writes | `password_credentials` | Nothing |
+| Session creation, expiry and revocation | Direct writes | `sessions` | Nothing |
+
+**Project creation uses both models.** When a signed-in user creates a project,
+one transaction appends the creation event and inserts the creator’s Admin
+membership. Replaying the event restores the project details. Access checks
+use the current membership row, so replay cannot undo a later role change.
+
+**Issue history covers issue changes only.** Assigning an issue records a user
+ID in the issue stream. The display name comes from `users`, and the assignment
+grants no access. Comments have their own stream and do not increment the issue
+version. Search and filters read `issue_views`.
+
+A rebuild preserves the three event logs and all four directly written tables.
+Back up the whole SQLite database to retain both kinds of data.
 
 ## Crate dependencies
 
@@ -35,7 +64,7 @@ the domain also exposes the shared `Error` type.
 The domain defines its repository and reader interfaces next to the corresponding
 model. Command and query handlers use those interfaces, not the SQLite adapter.
 
-## Write, project, read
+## Issue writes, projection and reads
 
 ```mermaid
 sequenceDiagram
@@ -119,10 +148,10 @@ flowchart TD
     Start["Open the SQLite database"] --> Mode{"Rebuild requested?"}
     Mode -- "No" --> CatchUp["Replay unprocessed events from the saved checkpoint"]
     CatchUp --> Serve["Start HTTP and the background worker"]
-    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue, project, and comment views and reset the issue checkpoint"]
+    Mode -- "Yes, with HTTP stopped" --> Reset["Clear issue, activity, project and comment views and reset the issue checkpoint"]
     Reset --> Replay["Replay all event logs from the beginning"]
     Replay --> Stop["Exit after rebuilding the read model"]
-    Log[("issue_events · source of truth")] -.-> CatchUp
+    Log[("issue_events · project_events · comment_events")] -.-> CatchUp
     Log -.-> Replay
 ```
 
