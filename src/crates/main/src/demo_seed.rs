@@ -118,10 +118,12 @@ pub fn run(db: &Sqlite) -> Result<(usize, usize, usize, usize), Error> {
                 &fixture_id(1, project),
                 title.into(),
                 description.into(),
+                Default::default(),
             )?;
             let mut version = 1;
             if status != Status::Backlog {
-                version = issues.edit(&id, version, None, None, Some(status))?;
+                version =
+                    issues.edit(&id, version, None, None, Some(status), Default::default())?;
             }
             if i < 2 {
                 issues.set_assignee(&id, version, Some(fixture_id(4, i)))?;

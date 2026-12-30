@@ -58,7 +58,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     if action == Some("rebuild") {
         db.rebuild()?;
-        println!("Issue, project, and comment read models rebuilt from the event logs.");
+        println!("Issue, activity, project, and comment read models rebuilt from the event logs.");
         return Ok(());
     }
     if action == Some("seed-demo") {

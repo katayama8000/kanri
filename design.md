@@ -12,6 +12,14 @@ IssueのIDはUUID。スナップショット、認証、担当者、コメント
 
 作成イベントには初期状態を記録する。旧形式の作成イベントに初期状態がなければ `todo` として再生し、旧名称の `open` と `closed` はそれぞれ `todo` と `done` として読む。過去のイベントは書き換えず、既存の読み取りモデルもそのまま読める。
 
+## 優先度と期限日
+
+Issueとサブタスクの作成時に優先度（`low`、`medium`、`high`）と期限日（タイムゾーンを持たない暦日）を指定できる。旧データは両方とも未設定として扱う。PATCHでは省略なら維持、`null`なら解除し、値が変わった項目ごとにイベントを追記する。
+
+## 課題の変更履歴
+
+新しいIssueイベントにはサーバー側の記録時刻と、ログイン中なら操作したユーザーのIDを保存する。履歴は `issue_activity` に投影し、課題の版番号順に返す。過去の不明な時刻・操作ユーザーは補完しない。読み取り時にアクセス権を再確認する。コメントは独立した履歴として扱う。
+
 ## 構成
 
 [参照リポジトリ](https://github.com/katayama8000/axum-cqrs-rust) と同様に、API・コマンド・クエリ・ドメイン・インフラ・起動時の依存組み立てを別crateにする。MariaDBとRedisの代わりに、同じSQLiteファイル内の別テーブルを使う。
@@ -42,12 +50,16 @@ flowchart LR
     Command --> Events[("SQLite: issue_events")]
     Events --> Projection["非同期 projection"]
     Projection --> View[("SQLite: issue_views + checkpoint")]
+    Projection --> Activity[("SQLite: issue_activity")]
+    Query --> Activity
     Query --> View
 ```
 
 ## Issue一覧の絞り込みとページ送り
 
-ページ送りは、Issue作成時のイベント位置を境界にする。結果が続く場合は `X-Next-Cursor` を返し、次回は同じステータス条件で `cursor` に渡す。新しいIssueが途中で作られても前ページと重複しない。ステータス変更は各リクエスト時点の読み取りモデルに反映されるため、ページ全体は固定スナップショットではない。従来の `offset` は互換用に残すが、`cursor` とは併用しない。
+タイトル部分一致（`q`）、担当者IDまたは未設定（`assignee_id=unassigned`）、状態、Project、閲覧権限をページ分割前に適用する。条件変更時はカーソルをリセットする。
+
+ページ送りは、Issue作成時のイベント位置を境界にする。結果が続く場合は `X-Next-Cursor` を返し、次回は同じ検索条件で `cursor` に渡す。新しいIssueが途中で作られても前ページと重複しない。ステータス変更は各リクエスト時点の読み取りモデルに反映されるため、ページ全体は固定スナップショットではない。従来の `offset` は互換用に残すが、`cursor` とは併用しない。
 
 `cargo run -- seed` は通常のイベント追記を使い、5つの状態を持つ合成Issueを一件ずつ投入する。IDを固定し、再実行しても既存Issueを上書きしない。
 

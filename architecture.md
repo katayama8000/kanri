@@ -83,8 +83,10 @@ The issue, project, and comment tables live in one file. The links below show ho
 
 ```mermaid
 flowchart LR
-    Events["issue_events<br/>position · issue_id · version · payload"] --> Projector["Replay changed issues"]
+    Events["issue_events<br/>position · issue_id · version · payload · actor_id · occurred_at"] --> Projector["Replay changed issues"]
     Projector --> Views["issue_views<br/>issue_id · created_position · issue_json"]
+    Events --> Activity["Project readable changes"]
+    Activity --> History["issue_activity"]
     Projector --> Checkpoint["issue_projection_checkpoint<br/>id · position"]
 ```
 
@@ -125,6 +127,6 @@ flowchart TD
 ```
 
 - `issue_events` is append-only in the application. Each issue has a monotonically increasing version.
-- `issue_views` and `issue_projection_checkpoint` are derived. A rebuild replaces them without changing the event log.
+- `issue_views`, `issue_activity` and `issue_projection_checkpoint` are derived. A rebuild replaces them without changing the event log.
 
 See [README.md](README.md) for commands and [design.md](design.md) for design decisions.

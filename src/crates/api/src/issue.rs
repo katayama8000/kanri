@@ -7,6 +7,7 @@ use axum::{
 };
 use kanri_command::issue::IssueCommands;
 use kanri_domain::issue::{Issue, ListIssues, Status};
+use kanri_domain::planning::{DueDate, Planning, PlanningPatch, Priority};
 use kanri_query::issue::IssueQueries;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,7 @@ pub fn router() -> Router {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/issues", get(list).post(create))
         .route("/issues/{id}", get(show).patch(edit))
+        .route("/issues/{id}/activity", get(activity))
         .route("/issues/{id}/assignee", put(set_assignee))
         .route(
             "/issues/{id}/subtasks",
@@ -28,6 +30,8 @@ struct Create {
     title: String,
     #[serde(default)]
     description: String,
+    #[serde(flatten)]
+    planning: Planning,
     project_id: Option<String>,
 }
 #[derive(Deserialize)]
@@ -37,6 +41,16 @@ struct Edit {
     title: Option<String>,
     description: Option<String>,
     status: Option<Status>,
+    #[serde(default, deserialize_with = "provided")]
+    priority: Option<Option<Priority>>,
+    #[serde(default, deserialize_with = "provided")]
+    due_date: Option<Option<DueDate>>,
+}
+
+fn provided<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,10 +73,14 @@ struct CreateSubtask {
     title: String,
     #[serde(default)]
     description: String,
+    priority: Option<Priority>,
+    due_date: Option<DueDate>,
 }
 
 #[derive(Deserialize)]
 struct Page {
+    q: Option<String>,
+    assignee_id: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
     cursor: Option<i64>,
@@ -76,15 +94,20 @@ async fn create(
     let id = uuid::Uuid::new_v4().to_string();
     let response = blocking(move || {
         if let Some(project_id) = input.project_id {
-            let assignment =
-                commands.create_in_project(&id, &project_id, input.title, input.description)?;
+            let assignment = commands.create_in_project(
+                &id,
+                &project_id,
+                input.title,
+                input.description,
+                input.planning,
+            )?;
             return Ok(Committed {
                 id,
                 version: 1,
                 key: Some(assignment.key),
             });
         }
-        let version = commands.create(&id, input.title, input.description)?;
+        let version = commands.create(&id, input.title, input.description, input.planning)?;
         Ok(Committed {
             id,
             version,
@@ -106,6 +129,10 @@ async fn edit(
             input.title,
             input.description,
             input.status,
+            PlanningPatch {
+                priority: input.priority,
+                due_date: input.due_date,
+            },
         )?;
         Ok(Committed {
             id,
@@ -133,6 +160,23 @@ async fn set_assignee(
     .map(Json)
 }
 
+#[derive(Deserialize)]
+struct ActivityPage {
+    #[serde(default)]
+    after_version: u64,
+    limit: Option<u32>,
+}
+
+async fn activity(
+    Extension(queries): Extension<IssueQueries>,
+    Path(id): Path<String>,
+    Query(page): Query<ActivityPage>,
+) -> Result<Json<Vec<kanri_domain::activity::Activity>>, ApiError> {
+    blocking(move || queries.activity(&id, page.after_version, page.limit.unwrap_or(50)))
+        .await
+        .map(Json)
+}
+
 async fn show(
     Extension(queries): Extension<IssueQueries>,
     Path(id): Path<String>,
@@ -155,8 +199,16 @@ async fn create_subtask(
 ) -> Result<(StatusCode, Json<Committed>), ApiError> {
     let id = uuid::Uuid::new_v4().to_string();
     let response = blocking(move || {
-        let assignment =
-            commands.create_subtask(&id, &parent_id, input.title, input.description)?;
+        let assignment = commands.create_subtask(
+            &id,
+            &parent_id,
+            input.title,
+            input.description,
+            Planning {
+                priority: input.priority,
+                due_date: input.due_date,
+            },
+        )?;
         Ok(Committed {
             id,
             version: 1,
@@ -189,6 +241,11 @@ async fn list_page(
 ) -> Result<(HeaderMap, Json<Vec<Issue>>), ApiError> {
     let page = blocking(move || {
         let request = ListIssues {
+            q: page
+                .q
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            assignee_id: page.assignee_id,
             limit: page.limit.unwrap_or(50),
             offset: page.offset,
             cursor: page.cursor,

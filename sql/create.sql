@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS issue_events (
     issue_id TEXT NOT NULL,
     version INTEGER NOT NULL CHECK(version > 0),
     payload TEXT NOT NULL,
+    actor_id TEXT,
+    occurred_at INTEGER,
     UNIQUE(issue_id, version)
 );
 
@@ -94,3 +96,11 @@ CREATE TABLE IF NOT EXISTS project_members (
     PRIMARY KEY (project_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS project_members_user ON project_members(user_id, project_id);
+
+CREATE TABLE IF NOT EXISTS issue_activity (
+    position INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    activity_json TEXT NOT NULL,
+    UNIQUE(issue_id, version)
+);

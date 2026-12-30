@@ -32,6 +32,18 @@ impl Sqlite {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        let has_metadata: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('issue_events') WHERE name='actor_id')",
+            [],
+            |row| row.get(0),
+        ).map_err(storage)?;
+        if !has_metadata {
+            tx.execute_batch(
+                "ALTER TABLE issue_events ADD COLUMN actor_id TEXT;
+                ALTER TABLE issue_events ADD COLUMN occurred_at INTEGER;",
+            )
+            .map_err(storage)?;
+        }
         // Existing databases have anonymous comment rows. Leave their authors unset.
         let has_author: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('comment_views') WHERE name='author_id')",
@@ -66,6 +78,7 @@ impl Sqlite {
     pub fn catch_up(&self) -> Result<(), Error> {
         self.project_new_projects()?;
         while self.project_batch()? != 0 {}
+        while self.project_activity_batch()? != 0 {}
         while self.project_comment_batch()? != 0 {}
         Ok(())
     }
@@ -79,6 +92,8 @@ impl Sqlite {
         tx.execute("DELETE FROM comment_views", [])
             .map_err(storage)?;
         tx.execute("DELETE FROM project_views", [])
+            .map_err(storage)?;
+        tx.execute("DELETE FROM issue_activity", [])
             .map_err(storage)?;
         tx.execute("DELETE FROM issue_views", []).map_err(storage)?;
         tx.execute(

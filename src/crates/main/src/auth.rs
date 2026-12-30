@@ -232,6 +232,103 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn planning_patch_activity_and_subtasks_round_trip() {
+        let path = std::env::temp_dir().join(format!("kanri-{}.sqlite3", uuid::Uuid::new_v4()));
+        let db = Sqlite::open(&path, || {}).unwrap();
+        let app = crate::app::workspace(db.clone());
+        let body = r#"{"title":"Ship","priority":"high","due_date":"2028-02-29"}"#;
+        for bad in [
+            body.replace("high", "unknown"),
+            body.replace("2028", "2027"),
+        ] {
+            assert_eq!(send(&app, "POST", "/issues", "", &bad).await.status(), 422);
+        }
+        let created = json(send(&app, "POST", "/issues", "", body).await).await;
+        let url = format!("/issues/{}", created["id"].as_str().unwrap());
+        let activity = format!("{url}/activity");
+        let sub = send(&app, "POST", &format!("{url}/subtasks"), "", body).await;
+        assert_eq!(sub.status(), 201);
+        db.catch_up().unwrap();
+        let initial = json(send(&app, "GET", &url, "", "").await).await;
+        assert_eq!(initial["priority"], "high");
+        assert_eq!(initial["due_date"], "2028-02-29");
+        let sublist = json(
+            send(
+                &app,
+                "GET",
+                &format!("{url}/subtasks?q=ship&assignee_id=unassigned"),
+                "",
+                "",
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(sublist[0]["due_date"], "2028-02-29");
+        for (patch, version) in [
+            (r#"{"version":1,"priority":"high"}"#, 1),
+            (r#"{"version":1,"priority":"medium"}"#, 2),
+            (r#"{"version":2,"priority":null,"due_date":null}"#, 4),
+        ] {
+            let response = send(&app, "PATCH", &url, "", patch).await;
+            assert_eq!(response.status(), 200);
+            assert_eq!(json(response).await["version"], version);
+        }
+        assert_eq!(
+            send(&app, "PATCH", &url, "", r#"{"version":1,"priority":"low"}"#)
+                .await
+                .status(),
+            409
+        );
+        assert_eq!(
+            send(
+                &app,
+                "PATCH",
+                &url,
+                "",
+                r#"{"version":4,"due_date":"2027-02-29"}"#
+            )
+            .await
+            .status(),
+            422
+        );
+        db.catch_up().unwrap();
+        let issue = json(send(&app, "GET", &url, "", "").await).await;
+        assert!(issue["priority"].is_null() && issue["due_date"].is_null());
+        let history = json(send(&app, "GET", &activity, "", "").await).await;
+        assert_eq!(history.as_array().unwrap().len(), 4);
+        assert_eq!(history[0]["action"], "created");
+        assert!(history[0]["actor_id"].is_null());
+        assert!(history[0]["occurred_at"].as_u64().unwrap() > 0);
+        assert_eq!(history[2]["summary"], "Cleared priority");
+        assert_eq!(history[3]["summary"], "Cleared due date");
+        let page = json(
+            send(
+                &app,
+                "GET",
+                &format!("{activity}?after_version=1&limit=1"),
+                "",
+                "",
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(page, serde_json::json!([history[1]]));
+        assert_eq!(
+            send(&app, "GET", &format!("{activity}?limit=0"), "", "")
+                .await
+                .status(),
+            400
+        );
+        db.rebuild().unwrap();
+        assert_eq!(
+            json(send(&app, "GET", &activity, "", "").await).await,
+            history
+        );
+        assert_eq!(json(send(&app, "GET", &url, "", "").await).await, issue);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
     async fn membership_controls_reads_writes_and_authorship() {
         let path = std::env::temp_dir().join(format!("kanri-{}.sqlite3", uuid::Uuid::new_v4()));
         let db = Sqlite::open(&path, || {}).unwrap();
@@ -337,6 +434,17 @@ mod tests {
             .status(),
             404
         );
+        let activity = format!("{url}/activity");
+        let entries = json(send(&app, "GET", &activity, &peer, "").await).await;
+        assert_eq!(entries[0]["actor_id"], "owner");
+        assert_eq!(entries[1]["actor_id"], "peer");
+        assert_eq!(entries[1]["action"], "title");
+        let search =
+            format!("/issues?q=EDIT&project_id={id}&status=backlog&assignee_id=unassigned");
+        assert_eq!(
+            json(send(&app, "GET", &search, &peer, "").await).await[0]["id"],
+            issue["id"]
+        );
         let members = format!("/projects/{id}/members");
         let peer_path = format!("{members}/peer");
         let viewer = r#"{"role":"viewer"}"#;
@@ -409,6 +517,11 @@ mod tests {
             204
         );
         for cookie in [&outsider, &peer] {
+            assert_eq!(send(&app, "GET", &activity, cookie, "").await.status(), 404);
+            assert_eq!(
+                json(send(&app, "GET", &search, cookie, "").await).await,
+                serde_json::json!([])
+            );
             for endpoint in ["/issues".to_owned(), format!("/issues?project_id={id}")] {
                 assert_eq!(
                     json(send(&app, "GET", &endpoint, cookie, "").await).await,

@@ -41,8 +41,9 @@ Done when two projects can each create and list their own issues, concurrent cre
 - [x] Set or clear the issue assignee from the local preview.
 - [x] Add local password sign-in, session expiry and logout. Track [federated sign-in](https://github.com/katayama8000/kanri/issues/3) separately.
 - [x] Limit project data to members when signed in. Record the signed-in author on new comments. Keep the server loopback-only.
-- [ ] Add an issue activity timeline. Expose meaningful activity, not raw storage events.
-- [ ] Add titles-only search and assignee filtering when there is enough data to test them usefully.
+- [x] Add optional issue priorities and due dates.
+- [x] Expose readable issue activity through the API.
+- [x] Search titles and filter by assignee before pagination.
 
 Done when two users can collaborate on a shared issue and a user without project access cannot read or change it.
 
