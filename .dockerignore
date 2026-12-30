@@ -1,0 +1,8 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/
+!sql/create.sql
+!web/
+**/*.sqlite*
+**/.env*

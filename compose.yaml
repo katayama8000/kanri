@@ -1,0 +1,17 @@
+services:
+  kanri:
+    build: .
+    init: true
+    environment:
+      KANRI_ADDR: "0.0.0.0:8080"
+    ports:
+      - "127.0.0.1:${KANRI_PORT:-8080}:8080"
+    volumes:
+      - kanri-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  kanri-data:

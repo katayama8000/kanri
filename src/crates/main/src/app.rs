@@ -79,7 +79,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let bind: SocketAddr = std::env::var("KANRI_ADDR")
         .unwrap_or_else(|_| "127.0.0.1:8080".into())
         .parse()?;
-    if !bind.ip().is_loopback() {
+    if !allowed_bind(bind) {
         return Err(
             std::io::Error::other("Kanri is a local prototype; use a loopback address").into(),
         );
@@ -113,4 +113,28 @@ pub(crate) fn workspace(db: Sqlite) -> axum::Router {
             db.clone(),
         ))));
     crate::auth::protect(api, db)
+}
+
+fn allowed_bind(addr: SocketAddr) -> bool {
+    addr.ip().is_loopback()
+        || (cfg!(feature = "container-bind") && addr.ip() == std::net::Ipv4Addr::UNSPECIFIED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wildcard_binding_requires_the_container_build() {
+        for addr in ["127.0.0.1:8080", "[::1]:8080"] {
+            assert!(allowed_bind(addr.parse().unwrap()));
+        }
+        for addr in ["192.168.1.2:8080", "[::]:8080"] {
+            assert!(!allowed_bind(addr.parse().unwrap()));
+        }
+        assert_eq!(
+            allowed_bind("0.0.0.0:8080".parse().unwrap()),
+            cfg!(feature = "container-bind")
+        );
+    }
 }

@@ -14,12 +14,50 @@ Run this from the repository root. No Docker or external database is required.
 cargo run
 ```
 
-The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3` in the current directory. The prototype binds only to loopback addresses. Each database starts in open demo mode until you set its first password.
+The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3` in the current directory. The standard binary accepts only loopback addresses. Each database starts in open demo mode until you set its first password.
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | `KANRI_ADDR` | `127.0.0.1:8080` | Listen address |
 | `KANRI_DB_PATH` | `kanri.sqlite3` | SQLite database path |
+
+## Docker Compose
+
+From the repository root, run the following with Docker and Compose installed.
+The first build downloads Rust and compiles Kanri inside Docker.
+
+```sh
+docker compose up --build -d
+docker compose logs kanri
+```
+
+Open <http://127.0.0.1:8080/>. A fresh database starts empty with sign-in
+disabled. To try the sample projects, run `docker compose exec kanri /kanri seed-demo`.
+For a different host port, run `KANRI_PORT=8081 docker compose up -d`.
+
+The container build allows `0.0.0.0:8080` inside its network namespace so Docker
+can forward requests. Compose publishes only `127.0.0.1` on the host. Other
+containers on the same Docker network can reach Kanri directly. Keep this
+network private and do not expose the open demo to the internet.
+
+The named volume `kanri-data` holds `/data/kanri.sqlite3` and its SQLite sidecar
+files. This is separate from any database in the checkout. The runtime image
+contains the executable and a writable data directory. Run CLI commands directly
+as `docker compose exec kanri /kanri COMMAND`.
+
+```sh
+docker compose restart kanri
+docker compose down
+# After updating the checkout, start again from the same project directory.
+docker compose up --build -d
+```
+
+Keep the same Compose project name to reuse the volume. Back up the data
+before upgrading. **`docker compose down -v` deletes the database volume.**
+
+To verify startup, restart and replacement locally, run
+`bash scripts/test-compose.sh` with curl and jq installed. It creates a
+disposable Compose project and removes its own volume on exit.
 
 ## Local sign-in
 
@@ -39,7 +77,7 @@ Running the command again replaces that user's credentials and revokes their ses
 
 The first password immediately requires sign-in for all workspace APIs. Reload
 the preview to sign in. Only project members can read or change project data.
-The server remains loopback-only.
+Keep the host port on loopback.
 
 API clients can POST JSON with `username` and `password` to `/session` and retain
 the returned cookie for the examples below. GET `/session` returns the current

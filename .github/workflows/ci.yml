@@ -33,3 +33,18 @@ jobs:
 
       - name: Run tests
         run: cargo test --locked --workspace
+
+      - name: Check container bind policy
+        run: cargo test --locked -p kanri-main --features container-bind wildcard_binding
+
+  compose:
+    name: Docker Compose persistence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify fresh start, restart and container replacement
+        run: bash scripts/test-compose.sh
