@@ -10,12 +10,37 @@ Run this from the repository root. No Docker or external database is required.
 cargo run
 ```
 
-The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3` in the current directory. The prototype has no authentication and only binds to loopback addresses.
+The API listens at `http://127.0.0.1:8080` by default and creates `kanri.sqlite3` in the current directory. The prototype binds only to loopback addresses. Each database starts in open demo mode until you set its first password.
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | `KANRI_ADDR` | `127.0.0.1:8080` | Listen address |
 | `KANRI_DB_PATH` | `kanri.sqlite3` | SQLite database path |
+
+## Local sign-in
+
+Create a user or reuse an existing user ID. Run these commands against the same
+database as the server. For the preview, set `KANRI_DB_PATH=kanri-demo.sqlite3`
+before running each command.
+
+```sh
+cargo run -- create-user "Ada"
+cargo run -- set-password USER_ID ada
+```
+
+Replace `USER_ID` with the printed UUID. Enter the password twice at the hidden
+prompts (at least 15 characters, at most 1024 bytes). Usernames are unique,
+case-sensitive and accept 1–64 ASCII letters, digits, dots, underscores or hyphens.
+Running the command again replaces that user's credentials and revokes their sessions.
+
+The first password immediately requires sign-in for all workspace APIs. Reload
+the preview to sign in. Every signed-in user can access every project. Keep the
+server on loopback until project permissions and secure remote transport are in place.
+
+API clients can POST JSON with `username` and `password` to `/session` and retain
+the returned cookie for the examples below. GET `/session` returns the current
+user, `null` in open demo mode, or HTTP 401 when sign-in is required. DELETE
+`/session` signs out. Sessions expire after eight hours.
 
 ## Browser preview
 
@@ -32,6 +57,31 @@ Run `make seed` to insert two sample projects, ten issues, four comments, and th
 seed again does not duplicate the sample records or overwrite edits. These
 targets use `kanri-demo.sqlite3`, separate from the normal database. Override
 `DEMO_ADDR` if port 8080 is busy, for example `make demo DEMO_ADDR=127.0.0.1:8081`.
+
+### Sign-in demo
+
+Open <http://localhost:18764/> in Chrome while the sign-in demo is running.
+
+| Username | Password |
+| --- | --- |
+| `demo` | `kanri-demo-12345` |
+
+Use these public example credentials only with disposable local data.
+`make demo` does not create this account automatically.
+
+To recreate the demo after the temporary server stops, run these commands
+from the repository root in the same terminal. Replace `USER_ID` with the
+UUID printed by `create-user` and enter the example password twice when prompted.
+
+```sh
+demo_db="$(mktemp -d)/demo.sqlite3"
+KANRI_DB_PATH="$demo_db" cargo run --locked -- create-user "Demo"
+KANRI_DB_PATH="$demo_db" cargo run --locked -- set-password USER_ID demo
+make demo DEMO_DB="$demo_db" DEMO_ADDR=127.0.0.1:18764
+```
+
+After signing in, check that the ten sample issues appear. Select **Sign out**
+to return to the login form.
 
 ## Local users
 

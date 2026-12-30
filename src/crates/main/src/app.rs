@@ -12,10 +12,11 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let action = match args.as_slice() {
         [] => None,
         [arg] if matches!(arg.as_str(), "rebuild" | "seed" | "seed-demo") => Some(arg.as_str()),
+        [arg, _, _] if arg == "set-password" => Some(arg.as_str()),
         [arg, _] if arg == "create-user" => Some(arg.as_str()),
         _ => {
             return Err(std::io::Error::other(
-                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME]",
+                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME | set-password USER_ID USERNAME]",
             )
             .into());
         }
@@ -28,6 +29,15 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         && command == "create-user"
     {
         user::create_user(&db, display_name)?;
+        return Ok(());
+    }
+    if action == Some("set-password") {
+        let password = rpassword::prompt_password("New password: ")?;
+        if password != rpassword::prompt_password("Confirm password: ")? {
+            return Err(std::io::Error::other("passwords do not match").into());
+        }
+        db.set_password(&args[1], &args[2], &password)?;
+        println!("Password set. Sign-in is required for this workspace.");
         return Ok(());
     }
     if action == Some("rebuild") {
@@ -54,10 +64,9 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .unwrap_or_else(|_| "127.0.0.1:8080".into())
         .parse()?;
     if !bind.ip().is_loopback() {
-        return Err(std::io::Error::other(
-            "Kanri is an unauthenticated local prototype; use a loopback address",
-        )
-        .into());
+        return Err(
+            std::io::Error::other("Kanri is a local prototype; use a loopback address").into(),
+        );
     }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     let repo = Arc::new(db.clone());
@@ -73,8 +82,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         CommentCommands::new(repo.clone()),
         CommentQueries::new(repo.clone()),
     ))
-    .merge(kanri_api::user::router(UserQueries::new(repo)))
-    .merge(preview::router());
+    .merge(kanri_api::user::router(UserQueries::new(repo)));
+    let app = crate::auth::protect(app, db.clone()).merge(preview::router());
     tokio::spawn(async move {
         loop {
             tokio::select! {

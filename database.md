@@ -5,6 +5,8 @@ Kanri uses one SQLite file. Commands write events to the source of truth; querie
 | Table | Used for | Can be rebuilt? |
 | --- | --- | --- |
 | [`users`](#users) | Local user identities for issue assignees and future authorship and membership | No; this is the source of truth |
+| `password_credentials` | One unique username and salted Argon2id hash per local user ID | No |
+| `sessions` | SHA-256 token digest, user ID and absolute expiry in Unix seconds | No. Sign in again to replace a session. |
 | [`issue_events`](#issue_events) | Append-only history written by commands | No; this is the source of truth |
 | [`issue_views`](#issue_views) | Current issues returned by list and detail queries | Yes |
 | [`issue_projection_checkpoint`](#issue_projection_checkpoint) | The worker's last processed issue-event position | Yes |

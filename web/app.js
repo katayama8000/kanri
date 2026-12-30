@@ -21,6 +21,7 @@ const icon = (status) => {
 };
 async function request(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { Accept: "application/json", ...options.headers } });
+  if (response.status === 401 && path !== "/session") location.reload();
   if (!response.ok) {
     const error = new Error("HTTP " + response.status);
     error.status = response.status;
@@ -344,5 +345,49 @@ byId("close").addEventListener("click", () => closeIssue(true));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && selected && event.target.closest("#detail")) closeIssue(true);
 });
-loadProjects();
-loadIssues();
+
+byId("login").addEventListener("cancel", (event) => event.preventDefault());
+byId("credentials").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    if (response.ok) return location.reload();
+    byId("login-error").textContent = response.status === 401
+      ? "Incorrect username or password." : "Could not sign in. Please try again.";
+  } catch {
+    byId("login-error").textContent = "Could not reach Kanri.";
+  } finally {
+    button.disabled = false;
+  }
+});
+byId("logout").addEventListener("click", async () => {
+  try {
+    const response = await fetch("/session", { method: "DELETE" });
+    if (response.ok) return location.reload();
+  } catch {
+    // Keep the workspace open until the server confirms logout.
+  }
+  byId("notice").textContent = "Could not sign out. Please try again.";
+});
+async function start() {
+  try {
+    const { data: user } = await request("/session");
+    if (user) {
+      byId("logout").hidden = false;
+      byId("logout").title = "Signed in as " + user.display_name;
+    }
+    loadProjects();
+    loadIssues();
+  } catch (error) {
+    if (error.status === 401) byId("login").showModal();
+    else byId("notice").textContent = "Could not load the session. Reload to retry.";
+  }
+}
+start();
