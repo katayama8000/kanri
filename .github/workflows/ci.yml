@@ -34,6 +34,13 @@ jobs:
       - name: Run tests
         run: cargo test --locked --workspace
 
+      - name: Validate OpenAPI and exercise the HTTP API
+        run: |
+          cargo build --locked -p kanri-main
+          python3 -m venv "$RUNNER_TEMP/contract"
+          "$RUNNER_TEMP/contract/bin/pip" install -r scripts/requirements.txt
+          "$RUNNER_TEMP/contract/bin/python" scripts/test-openapi.py
+
       - name: Check container bind policy
         run: cargo test --locked -p kanri-main --features container-bind wildcard_binding
 

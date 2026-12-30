@@ -189,6 +189,22 @@ Use the configured demo database path when adding a user for the preview:
 KANRI_DB_PATH=kanri-demo.sqlite3 cargo run -- create-user "Another Demo User"
 ```
 
+## API contract
+
+[openapi.yaml](openapi.yaml) is the handwritten OpenAPI 3.1 contract for HTTP clients.
+Use it directly as Orval input. Keep operation IDs stable because they become client function names.
+
+CI validates the document and exercises every documented operation against a temporary
+SQLite workspace. To run the same check on Linux or macOS with Python 3.12 or 3.13:
+
+```sh
+cargo build --locked -p kanri-main
+venv=$(mktemp -d)
+python3 -m venv "$venv"
+"$venv/bin/pip" install -r scripts/requirements.txt
+"$venv/bin/python" scripts/test-openapi.py
+```
+
 ## Issue API
 
 | Method | Path | Description |
