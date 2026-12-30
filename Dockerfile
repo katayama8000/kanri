@@ -5,7 +5,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
 COPY sql/create.sql sql/create.sql
 COPY web/ web/
-RUN cargo build --locked --release -p kanri --features kanri-main/container-bind \
+# Optimize the container binary for size while retaining panic unwinding.
+RUN CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
+    CARGO_PROFILE_RELEASE_LTO=fat \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    cargo build --locked --release -p kanri --features kanri-main/container-bind \
     && strip target/release/kanri \
     && mkdir /data
 
