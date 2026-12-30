@@ -187,7 +187,11 @@ See [roadmap.md](roadmap.md) for the backend phases and deferred frontend work.
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
+cargo test --locked
 ```
 
 See [architecture.md](architecture.md) for the diagrams and [design.md](design.md) for design decisions. Update the design notes in the same change whenever API behavior, domain rules, crate boundaries, or persistence change. Keep the README and other documentation in English; write only `design.md` in Japanese.
+
+## Verify Issue events
+
+Run `cargo test -p kanri-domain --test issue_replay` to check all 16,105 sequences of up to four events from 11 representative examples. This test also runs with `cargo test`.
