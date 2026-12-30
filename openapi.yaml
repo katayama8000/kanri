@@ -1,0 +1,615 @@
+openapi: 3.1.0
+info:
+  title: Kanri API
+  version: 0.1.0
+  description: |
+    Anonymous access is available only until the first password is configured.
+    Signed-in users see their projects. Viewers cannot write. Nonmembers can
+    receive 404 for inaccessible resources. Only admins manage membership.
+    If sent, Sec-Fetch-Site must be same-origin or none.
+    Reads can briefly lag committed writes. Retry until the returned version is visible.
+    The HTML preview and its assets are outside this contract.
+security:
+  - session: []
+  - {}
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        '204':
+          description: No content.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /session:
+    get:
+      operationId: getSession
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Session'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/Credentials'}}
+      responses:
+        '204':
+          description: Signed in for eight hours.
+          headers:
+            Set-Cookie:
+              description: Sets the HttpOnly SameSite=Strict kanri_session cookie.
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '429': {description: Too many sign-in attempts.}
+        '500': {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: logout
+      security: []
+      responses:
+        '204':
+          description: Session cleared.
+          headers:
+            Set-Cookie:
+              description: Expires the HttpOnly SameSite=Strict kanri_session cookie.
+              schema: {type: string}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /users:
+    get:
+      operationId: listUsers
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/User'}}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /projects:
+    get:
+      operationId: listProjects
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Project'}}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NewProject'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Project'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /projects/{id}:
+    get:
+      operationId: getProject
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Project'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /projects/{id}/members:
+    get:
+      operationId: listMembers
+      security: [{session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Member'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /projects/{id}/members/{user}:
+    put:
+      operationId: setMemberRole
+      security: [{session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {name: user, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/SetRole'}}
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: removeMember
+      security: [{session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {name: user, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+      responses:
+        '204':
+          description: No content.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues:
+    get:
+      operationId: listIssues
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Project'}
+        - {$ref: '#/components/parameters/Status'}
+        - {$ref: '#/components/parameters/Assignee'}
+      responses:
+        '200': {$ref: '#/components/responses/Issues'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createIssue
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NewIssue'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Committed'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/{id}:
+    get:
+      operationId: getIssue
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Issue'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+    patch:
+      operationId: editIssue
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/EditIssue'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Committed'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/by-key/{key}:
+    get:
+      operationId: getIssueByKey
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Issue'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/{id}/assignee:
+    put:
+      operationId: setAssignee
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/SetAssignee'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Committed'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/{id}/activity:
+    get:
+      operationId: listActivity
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: after_version, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Activity'}}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/{id}/subtasks:
+    get:
+      operationId: listSubtasks
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Search'}
+        - {$ref: '#/components/parameters/Project'}
+        - {$ref: '#/components/parameters/Status'}
+        - {$ref: '#/components/parameters/Assignee'}
+      responses:
+        '200': {$ref: '#/components/responses/Issues'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createSubtask
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NewSubtask'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Committed'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+  /issues/{id}/comments:
+    get:
+      operationId: listComments
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Comment'}}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '500': {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createComment
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NewComment'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Comment'}}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '413': {$ref: '#/components/responses/TextError'}
+        '415': {$ref: '#/components/responses/TextError'}
+        '422': {$ref: '#/components/responses/TextError'}
+        '500': {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: kanri_session
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    Offset:
+      name: offset
+      in: query
+      schema: {type: integer, minimum: 0, maximum: 4294967295, default: 0}
+    Cursor:
+      name: cursor
+      in: query
+      description: Use X-Next-Cursor from the previous page. Omit offset.
+      schema: {type: integer, format: int64, minimum: 1}
+    Search:
+      name: q
+      in: query
+      description: Literal title substring, ASCII case insensitive.
+      schema: {type: string, maxLength: 200}
+    Project:
+      name: project_id
+      in: query
+      schema: {$ref: '#/components/schemas/Id'}
+    Status:
+      name: status
+      in: query
+      schema: {$ref: '#/components/schemas/Status'}
+    Assignee:
+      name: assignee_id
+      in: query
+      schema:
+        oneOf:
+          - {$ref: '#/components/schemas/Id'}
+          - {type: string, enum: [unassigned]}
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials or session.
+    Failure:
+      description: Server error. Authentication failures at the storage layer can have an empty body.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Forbidden:
+      description: Insufficient permissions or blocked browser request (empty body).
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Invalid:
+      description: Invalid input or malformed request.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Problem'}}
+        text/plain: {schema: {type: string}}
+    Missing:
+      description: Resource unavailable.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Conflict:
+      description: Stale issue version or duplicate project key.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Problem'}}
+    TextError:
+      description: Request body rejected.
+      content:
+        text/plain: {schema: {type: string}}
+    Issues:
+      description: Newest first.
+      headers:
+        X-Next-Cursor:
+          description: Present when another page is available.
+          schema: {type: integer, format: int64, minimum: 1}
+      content:
+        application/json:
+          schema: {type: array, items: {$ref: '#/components/schemas/Issue'}}
+  schemas:
+    Id: {type: string, format: uuid}
+    Version: {type: integer, minimum: 1}
+    Role: {type: string, enum: [admin, member, viewer]}
+    Status: {type: string, enum: [backlog, todo, in_progress, done, canceled]}
+    Priority: {type: [string, 'null'], enum: [low, medium, high, null]}
+    DueDate: {type: [string, 'null'], format: date}
+    Title: {type: string, minLength: 1, maxLength: 200}
+    CommentBody: {type: string, minLength: 1, maxLength: 10000}
+    Problem:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password, writeOnly: true}
+    User:
+      type: object
+      required: [id, display_name]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        display_name: {type: string}
+    Session:
+      oneOf:
+        - {$ref: '#/components/schemas/User'}
+        - {type: 'null'}
+    NewProject:
+      type: object
+      additionalProperties: false
+      required: [key, name]
+      properties:
+        key: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9]{1,9}$'}
+        name: {type: string, minLength: 1, maxLength: 100}
+    Project:
+      type: object
+      required: [id, key, name]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        key: {type: string}
+        name: {type: string}
+        my_role: {$ref: '#/components/schemas/Role'}
+    Member:
+      type: object
+      required: [user_id, display_name, role]
+      properties:
+        user_id: {$ref: '#/components/schemas/Id'}
+        display_name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+    SetRole:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: {$ref: '#/components/schemas/Role'}
+    NewIssue:
+      type: object
+      required: [title]
+      properties:
+        project_id:
+          description: Required when signed in.
+          type: [string, 'null']
+          format: uuid
+        title: {$ref: '#/components/schemas/Title'}
+        description: {type: string, default: ''}
+        priority: {$ref: '#/components/schemas/Priority'}
+        due_date: {$ref: '#/components/schemas/DueDate'}
+    NewSubtask:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {$ref: '#/components/schemas/Title'}
+        description: {type: string, default: ''}
+        priority: {$ref: '#/components/schemas/Priority'}
+        due_date: {$ref: '#/components/schemas/DueDate'}
+    EditIssue:
+      description: Omitted fields stay unchanged. Explicit null clears priority or due_date.
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        title: {$ref: '#/components/schemas/Title'}
+        description: {type: string}
+        status: {$ref: '#/components/schemas/Status'}
+        priority: {$ref: '#/components/schemas/Priority'}
+        due_date: {$ref: '#/components/schemas/DueDate'}
+    SetAssignee:
+      type: object
+      additionalProperties: false
+      required: [version, user_id]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        user_id: {type: [string, 'null'], format: uuid, description: Null removes the assignee.}
+    Committed:
+      type: object
+      required: [id, version]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {$ref: '#/components/schemas/Version'}
+        key: {type: string}
+    Issue:
+      type: object
+      required: [id, version, title, description, status, priority, due_date]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {$ref: '#/components/schemas/Version'}
+        title: {$ref: '#/components/schemas/Title'}
+        description: {type: string}
+        status: {$ref: '#/components/schemas/Status'}
+        priority: {$ref: '#/components/schemas/Priority'}
+        due_date: {$ref: '#/components/schemas/DueDate'}
+        project_id: {$ref: '#/components/schemas/Id'}
+        parent_id: {$ref: '#/components/schemas/Id'}
+        assignee_id: {$ref: '#/components/schemas/Id'}
+        key: {type: string}
+    Activity:
+      type: object
+      required: [version, actor_id, occurred_at, action, summary]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        actor_id: {type: [string, 'null'], format: uuid}
+        occurred_at: {type: [integer, 'null'], description: Unix milliseconds.}
+        action: {type: string, enum: [created, title, description, status, assignee, priority, due_date]}
+        summary: {type: string}
+    NewComment:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: {$ref: '#/components/schemas/CommentBody'}
+    Comment:
+      type: object
+      required: [id, issue_id, body, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        issue_id: {$ref: '#/components/schemas/Id'}
+        body: {$ref: '#/components/schemas/CommentBody'}
+        author_id: {$ref: '#/components/schemas/Id'}
+        created_at: {type: integer, description: Unix milliseconds.}
