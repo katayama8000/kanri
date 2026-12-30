@@ -17,6 +17,13 @@ If you modify Kanri and let users interact with it over a network, prominently
 offer those users the corresponding source code of your modified version at
 no charge. See section 13 of the license.
 
+## Standalone packages
+
+See the [download, verification and upgrade guide](docs/release.md) for macOS,
+Linux and Windows. Until the first release is published, use the quick start
+below or download the `release-assets` artifact from a successful
+[Standalone packages run](https://github.com/katayama8000/kanri/actions/workflows/release.yml).
+
 ## Quick start
 
 Run this from the repository root. No Docker or external database is required.
@@ -389,6 +396,14 @@ Stop the server, then run `cargo run -- rebuild` with the same database path. Th
 ## Roadmap
 
 See [roadmap.md](roadmap.md) for the backend phases and deferred frontend work.
+
+## Preparing a release
+
+Update the workspace package versions, lockfile and [release notes](docs/release.md).
+Run **Standalone packages** manually to review the archives and checksums.
+Pushing a matching version tag (for example `v0.1.0`) builds and tests all five
+packages again and creates a draft GitHub release. Review the source archive,
+notices, checksums and notes before publishing manually.
 
 ## Development
 
