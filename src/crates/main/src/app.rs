@@ -1,9 +1,7 @@
 use crate::{demo_seed, preview, seed, user};
-use kanri_command::{comment::CommentCommands, issue::IssueCommands, project::ProjectCommands};
+use kanri_command::issue::IssueCommands;
 use kanri_infrastructure::Sqlite;
-use kanri_query::{
-    comment::CommentQueries, issue::IssueQueries, project::ProjectQueries, user::UserQueries,
-};
+use kanri_query::user::UserQueries;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
@@ -12,11 +10,19 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let action = match args.as_slice() {
         [] => None,
         [arg] if matches!(arg.as_str(), "rebuild" | "seed" | "seed-demo") => Some(arg.as_str()),
-        [arg, _, _] if arg == "set-password" => Some(arg.as_str()),
+        [arg, _, _]
+            if matches!(
+                arg.as_str(),
+                "set-password" | "add-member" | "remove-member"
+            ) =>
+        {
+            Some(arg.as_str())
+        }
+        [arg, _, _, _] if arg == "set-role" => Some(arg.as_str()),
         [arg, _] if arg == "create-user" => Some(arg.as_str()),
         _ => {
             return Err(std::io::Error::other(
-                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME | set-password USER_ID USERNAME]",
+                "usage: kanri [rebuild | seed | seed-demo | create-user DISPLAY_NAME | set-password USER_ID USERNAME | add-member PROJECT_KEY USER_ID | remove-member PROJECT_KEY USER_ID | set-role PROJECT_KEY USER_ID ROLE]",
             )
             .into());
         }
@@ -29,6 +35,16 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         && command == "create-user"
     {
         user::create_user(&db, display_name)?;
+        return Ok(());
+    }
+    if let Some(command @ ("add-member" | "remove-member")) = action {
+        db.set_membership(&args[1], &args[2], command == "add-member")?;
+        println!("Project membership updated.");
+        return Ok(());
+    }
+    if action == Some("set-role") {
+        db.set_role(&args[1], &args[2], args[3].parse()?)?;
+        println!("Project role updated.");
         return Ok(());
     }
     if action == Some("set-password") {
@@ -69,21 +85,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         );
     }
     let listener = tokio::net::TcpListener::bind(bind).await?;
-    let repo = Arc::new(db.clone());
-    let app = kanri_api::router(
-        IssueCommands::new(repo.clone()),
-        IssueQueries::new(repo.clone()),
-    )
-    .merge(kanri_api::project::router(
-        ProjectCommands::new(repo.clone()),
-        ProjectQueries::new(repo.clone()),
-    ))
-    .merge(kanri_api::comment::router(
-        CommentCommands::new(repo.clone()),
-        CommentQueries::new(repo.clone()),
-    ))
-    .merge(kanri_api::user::router(UserQueries::new(repo)));
-    let app = crate::auth::protect(app, db.clone()).merge(preview::router());
+    let app = workspace(db.clone()).merge(preview::router());
     tokio::spawn(async move {
         loop {
             tokio::select! {
@@ -101,4 +103,14 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     println!("Kanri listening on http://{}", listener.local_addr()?);
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+pub(crate) fn workspace(db: Sqlite) -> axum::Router {
+    let api = kanri_api::router()
+        .merge(kanri_api::project::router())
+        .merge(kanri_api::comment::router())
+        .merge(kanri_api::user::router(UserQueries::new(Arc::new(
+            db.clone(),
+        ))));
+    crate::auth::protect(api, db)
 }

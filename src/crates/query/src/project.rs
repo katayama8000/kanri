@@ -1,6 +1,6 @@
 use kanri_domain::{
     Error,
-    project::{Project, ProjectReader},
+    project::{Project, ProjectMember, ProjectReader},
 };
 use std::sync::Arc;
 
@@ -10,6 +10,9 @@ pub struct ProjectQueries(Arc<dyn ProjectReader>);
 impl ProjectQueries {
     pub fn new(reader: Arc<dyn ProjectReader>) -> Self {
         Self(reader)
+    }
+    pub fn members(&self, project: &str) -> Result<Vec<ProjectMember>, Error> {
+        self.0.members(project)
     }
     pub fn get(&self, id: &str) -> Result<Project, Error> {
         self.0.get_project(id)?.ok_or(Error::ProjectNotFound)

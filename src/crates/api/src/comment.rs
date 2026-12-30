@@ -1,7 +1,7 @@
 use crate::{ApiError, blocking};
 use axum::{
-    Json, Router,
-    extract::{Path, Query, State},
+    Extension, Json, Router,
+    extract::{Path, Query},
     http::StatusCode,
     routing::get,
 };
@@ -11,16 +11,8 @@ use kanri_query::comment::CommentQueries;
 use serde::Deserialize;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Clone)]
-struct CommentState {
-    commands: CommentCommands,
-    queries: CommentQueries,
-}
-
-pub fn router(commands: CommentCommands, queries: CommentQueries) -> Router {
-    Router::new()
-        .route("/issues/{id}/comments", get(list).post(post))
-        .with_state(CommentState { commands, queries })
+pub fn router() -> Router {
+    Router::new().route("/issues/{id}/comments", get(list).post(post))
 }
 
 #[derive(Deserialize)]
@@ -36,7 +28,7 @@ struct List {
 }
 
 async fn post(
-    State(state): State<CommentState>,
+    Extension(commands): Extension<CommentCommands>,
     Path(issue_id): Path<String>,
     Json(input): Json<Post>,
 ) -> Result<(StatusCode, Json<Comment>), ApiError> {
@@ -46,7 +38,7 @@ async fn post(
             .map_err(|e| Error::Storage(Box::new(e)))?;
         let created_at =
             u64::try_from(duration.as_millis()).map_err(|e| Error::Storage(Box::new(e)))?;
-        state.commands.post(
+        commands.post(
             uuid::Uuid::new_v4().to_string(),
             issue_id,
             input.body,
@@ -58,12 +50,12 @@ async fn post(
 }
 
 async fn list(
-    State(state): State<CommentState>,
+    Extension(queries): Extension<CommentQueries>,
     Path(issue_id): Path<String>,
     Query(input): Query<List>,
 ) -> Result<Json<Vec<Comment>>, ApiError> {
     blocking(move || {
-        state.queries.list(
+        queries.list(
             &issue_id,
             input.limit.unwrap_or(50),
             input.offset.unwrap_or(0),

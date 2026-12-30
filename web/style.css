@@ -73,3 +73,17 @@ button:disabled{cursor:default;opacity:.65}
 #credentials input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px;min-width:0}
 #credentials button{background:var(--accent);color:var(--bg);font-weight:600;padding:9px}
 #login-error:empty{display:none}
+[hidden]{display:none!important}
+#identity,.member-row strong{overflow-wrap:anywhere}
+.role-tag{margin-left:auto;font-size:11px;color:var(--accent);border:1px solid #444365;border-radius:5px;padding:2px 6px}
+#access,.member-row,#add-member{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#access{justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:16px;padding:12px 14px}
+#access small,.member-row small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
+#my-role,#member-project{color:var(--accent)}
+#member-panel{width:min(590px,94vw);max-height:85dvh;padding:24px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px}
+#member-panel::backdrop{background:#080910bb}
+#member-panel select{min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+.member-row{border-top:1px solid var(--line);padding:14px 0}
+.member-row strong,#candidate{flex:1 1 180px}
+#member-summary{color:var(--muted)}
+@media(max-width:850px){#projects .nav{flex-wrap:wrap}}

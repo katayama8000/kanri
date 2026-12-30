@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS comment_views (
     comment_id TEXT PRIMARY KEY,
     issue_id TEXT NOT NULL,
     body TEXT NOT NULL,
+    author_id TEXT,
     created_at INTEGER NOT NULL,
     posted_position INTEGER NOT NULL UNIQUE
 );
@@ -85,3 +86,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS project_members (
+    project_id TEXT NOT NULL REFERENCES project_events(project_id),
+    user_id TEXT NOT NULL REFERENCES users(id),
+    role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('admin','member','viewer')),
+    PRIMARY KEY (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS project_members_user ON project_members(user_id, project_id);

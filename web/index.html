@@ -19,7 +19,7 @@
     </form>
   </dialog>
   <aside class="sidebar">
-    <div class="brand"><span class="logo" aria-hidden="true">K</span><div><strong>Kanri</strong><small>Local workspace</small></div></div>
+    <div class="brand"><span class="logo" aria-hidden="true">K</span><div><strong>Kanri</strong><small id="identity">Local workspace</small></div></div>
     <nav aria-label="Issue views">
       <button id="all" class="nav active" aria-pressed="true"><span aria-hidden="true">◈</span> All issues</button>
       <div class="nav-label">Projects</div>
@@ -32,6 +32,10 @@
     <div class="layout">
       <section class="list-panel" aria-labelledby="heading">
         <div class="intro"><div class="eyebrow">WORKSPACE</div><h1 id="heading">All issues</h1><p>Track what’s planned, in motion, and done.</p></div>
+        <div id="access" hidden>
+          <div><strong id="my-role"></strong><small id="permissions"></small></div>
+          <button type="button" id="members" class="more">Members</button>
+        </div>
         <div class="toolbar">
           <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Filter by title or key…" aria-label="Filter visible issues"></label>
           <label class="filter"><span class="sr-only">Status</span><select id="status"><option value="">All statuses</option><option value="backlog">Backlog</option><option value="todo">Todo</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="canceled">Canceled</option></select></label>
@@ -42,6 +46,7 @@
       </section>
       <section id="detail" class="detail" aria-label="Issue details" hidden>
         <div class="detail-top"><span id="issue-key"></span><button id="close" aria-label="Close issue details">×</button></div>
+        <p id="issue-role" class="message" hidden></p>
         <h2 id="issue-title"></h2>
         <div id="issue-state"></div>
         <form id="assignee-form" class="assignee-form">
@@ -69,5 +74,19 @@
       </section>
     </div>
   </main>
+  <dialog id="member-panel" aria-labelledby="members-title">
+    <div class="detail-top"><span class="eyebrow" id="member-project"></span><button id="members-close" aria-label="Close members">×</button></div>
+    <h2 id="members-title">Members</h2>
+    <p id="member-summary"></p>
+    <form id="add-member" hidden>
+      <select id="candidate" aria-label="User to add" required></select>
+      <select id="new-role" aria-label="Role for new member">
+        <option value="member">Member</option><option value="viewer">Viewer</option><option value="admin">Admin</option>
+      </select>
+      <button class="more">Add member</button>
+    </form>
+    <p id="member-notice" class="message" role="status"></p>
+    <div id="member-list"></div>
+  </dialog>
 </body>
 </html>

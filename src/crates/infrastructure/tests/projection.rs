@@ -519,3 +519,32 @@ fn assignee_changes_validate_users_and_replay_without_touching_user_records() {
     assert!(db.get("i").unwrap().unwrap().assignee_id.is_none());
     assert_eq!(db.get_user("a").unwrap().unwrap().display_name, "Alex");
 }
+
+#[test]
+fn existing_comment_views_upgrade_without_inventing_an_author() {
+    use kanri_domain::comment::{CommentEvent, CommentReader, CommentRepository};
+    let fixture = Fixture::new();
+    let db = fixture.open();
+    db.append(
+        "legacy",
+        0,
+        &[Issue::create("Legacy".into(), String::new()).unwrap()],
+    )
+    .unwrap();
+    db.post_comment(
+        "old",
+        "legacy",
+        &CommentEvent::post("Text".into(), 1).unwrap(),
+    )
+    .unwrap();
+    db.catch_up().unwrap();
+    let conn = rusqlite::Connection::open(fixture.0.join("test.sqlite3")).unwrap();
+    conn.execute("ALTER TABLE comment_views DROP COLUMN author_id", [])
+        .unwrap();
+    drop(conn);
+    let upgraded = fixture.open();
+    let comments = upgraded.list_comments("legacy", 10, 0).unwrap();
+    assert_eq!(comments[0].author_id, None);
+    upgraded.rebuild().unwrap();
+    assert_eq!(upgraded.list_comments("legacy", 10, 0).unwrap(), comments);
+}

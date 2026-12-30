@@ -6,6 +6,13 @@ const states = {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 let issues = [], cursor = null, project = null, selected = null, listRun = 0, detailRun = 0, commentOffset = 0;
 let detailOpener;
+let currentUser = null;
+const projects = new Map();
+const roles = {
+  admin: ["Admin", "You can edit issues, post comments and manage members."],
+  member: ["Member", "You can edit issues and post comments."],
+  viewer: ["Viewer", "You can read issues and comments only."],
+};
 const projectButtons = [byId("all")];
 const node = (tag, className, text) => {
   const el = document.createElement(tag);
@@ -27,7 +34,7 @@ async function request(path, options = {}) {
     error.status = response.status;
     throw error;
   }
-  return { data: await response.json(), next: response.headers.get("x-next-cursor") };
+  return { data: response.status === 204 ? null : await response.json(), next: response.headers.get("x-next-cursor") };
 }
 function renderIssues() {
   const q = byId("search").value.trim().toLowerCase();
@@ -85,6 +92,12 @@ async function loadIssues(append = false) {
 }
 function setProject(id, title, button) {
   project = id;
+  const role = projects.get(id)?.my_role;
+  byId("access").hidden = !role;
+  if (role) {
+    byId("my-role").textContent = "Your role · " + roles[role][0];
+    byId("permissions").textContent = roles[role][1];
+  }
   byId("heading").textContent = title;
   byId("crumb").textContent = title;
   for (const item of projectButtons) {
@@ -102,6 +115,12 @@ async function loadProjects() {
         const button = node("button", "nav");
         button.setAttribute("aria-pressed", "false");
         button.append(node("span", "", item.key), document.createTextNode(item.name));
+        projects.set(item.id, item);
+        if (item.my_role) {
+          const label = roles[item.my_role][0];
+          button.append(node("small", "role-tag", label));
+          button.title = "Your role · " + label;
+        }
         projectButtons.push(button);
         button.addEventListener("click", () => setProject(item.id, item.name, button));
         byId("projects").append(button);
@@ -128,6 +147,12 @@ function closeIssue(restoreFocus = false) {
 }
 function openIssue(issue, button) {
   selected = issue.id;
+  const role = projects.get(issue.project_id)?.my_role;
+  const readonly = Boolean(currentUser && (!role || role === "viewer"));
+  byId("issue-role").hidden = !role;
+  if (role) byId("issue-role").textContent = "Your role · " + roles[role][0];
+  byId("subtask-form").hidden = readonly;
+  byId("assignee-save").hidden = readonly;
   detailOpener = button;
   markSelected();
   commentOffset = 0;
@@ -158,14 +183,19 @@ function openIssue(issue, button) {
   byId("more-subtasks").hidden = true;
   subtaskCursor = null;
   if (!issue.parent_id) loadSubtasks(issue.id, run);
-  loadComments(issue.id, run);
-  loadAssignee(issue.id, run);
+  const users = availableUsers();
+  loadComments(issue.id, run, users);
+  loadAssignee(issue.id, run, "", users);
 }
-async function loadComments(id, run) {
+async function loadComments(id, run, users = availableUsers()) {
   const more = byId("more-comments");
   more.disabled = true;
   try {
-    const { data } = await request("/issues/" + encodeURIComponent(id) + "/comments?limit=50&offset=" + commentOffset);
+    const [{ data }, directory] = await Promise.all([
+      request("/issues/" + encodeURIComponent(id) + "/comments?limit=50&offset=" + commentOffset),
+      users.catch(() => []),
+    ]);
+    const names = new Map(directory.map((user) => [user.id, user.display_name]));
     if (run !== detailRun) return;
     const list = byId("comments");
     if (!commentOffset) list.textContent = data.length ? "" : "No comments yet.";
@@ -174,6 +204,11 @@ async function loadComments(id, run) {
       const date = new Date(comment.created_at);
       const time = node("time", "", dateFormat.format(date));
       time.dateTime = date.toISOString();
+      if (comment.author_id) {
+        const author = node("strong", "", names.get(comment.author_id) ?? comment.author_id);
+        author.title = comment.author_id;
+        card.append(author, " · ");
+      }
       card.append(time, node("p", "", comment.body));
       list.append(card);
     }
@@ -267,7 +302,7 @@ async function availableUsers() {
   }
 }
 
-async function loadAssignee(id, run, message = "") {
+async function loadAssignee(id, run, message = "", directory = availableUsers()) {
   const select = byId("assignee");
   const notice = byId("assignee-notice");
   assigneeIssue = null;
@@ -277,7 +312,7 @@ async function loadAssignee(id, run, message = "") {
   notice.textContent = "";
   try {
     const [{ data: issue }, users] = await Promise.all([
-      request("/issues/" + encodeURIComponent(id)), availableUsers(),
+      request("/issues/" + encodeURIComponent(id)), directory,
     ]);
     if (run !== detailRun) return;
     const unassigned = node("option", "", "Unassigned");
@@ -293,7 +328,7 @@ async function loadAssignee(id, run, message = "") {
     }
     select.value = issue.assignee_id ?? "";
     assigneeIssue = issue;
-    select.disabled = users.length === 0;
+    select.disabled = byId("assignee-save").hidden || users.length === 0;
     notice.textContent = message || (users.length ? "" : "No local users. Run make seed for demo users.");
   } catch {
     if (run === detailRun) notice.textContent = "Could not load assignees.";
@@ -379,11 +414,13 @@ byId("logout").addEventListener("click", async () => {
 async function start() {
   try {
     const { data: user } = await request("/session");
+    currentUser = user;
     if (user) {
+      byId("identity").textContent = user.display_name;
       byId("logout").hidden = false;
       byId("logout").title = "Signed in as " + user.display_name;
     }
-    loadProjects();
+    await loadProjects();
     loadIssues();
   } catch (error) {
     if (error.status === 401) byId("login").showModal();
@@ -391,3 +428,94 @@ async function start() {
   }
 }
 start();
+
+const panel = byId("member-panel");
+const memberPath = () => "/projects/" + encodeURIComponent(project) + "/members";
+byId("members-close").onclick = () => panel.close();
+byId("members").onclick = () => {
+  byId("member-project").textContent = projects.get(project).name;
+  panel.showModal();
+  showMembers();
+};
+async function showMembers(message = "") {
+  const path = memberPath();
+  const list = byId("member-list"), form = byId("add-member");
+  const notice = byId("member-notice");
+  list.replaceChildren();
+  form.hidden = true;
+  byId("member-summary").textContent = "";
+  notice.textContent = "Loading members…";
+  try {
+    const { data } = await request(path);
+    if (path !== memberPath() || !panel.open) return;
+    const me = data.find((member) => member.user_id === currentUser.id);
+    if (me?.role !== projects.get(project).my_role) return location.reload();
+    const admin = me.role === "admin";
+    byId("member-summary").textContent = "Your role · " + roles[me.role][0] + ". " + roles[me.role][1];
+    for (const member of data) {
+      const mine = member.user_id === currentUser.id;
+      const row = node("div", "member-row");
+      const name = node("strong", "", member.display_name + (mine ? " (you)" : ""));
+      name.append(node("small", "", member.user_id));
+      row.append(name);
+      if (admin && !mine) {
+        const select = node("select");
+        select.setAttribute("aria-label", "Role for " + member.display_name);
+        for (const [role, [label]] of Object.entries(roles)) select.add(new Option(label, role));
+        select.value = member.role;
+        select.onchange = () => {
+          const next = select.value;
+          select.value = member.role;
+          if (confirm("Change " + member.display_name + " to " + roles[next][0] + "?")) {
+            updateMember(member.user_id, next);
+          }
+        };
+        const remove = node("button", "more", "Remove");
+        remove.onclick = () => {
+          if (confirm("Remove " + member.display_name + " from this project?")) updateMember(member.user_id, null);
+        };
+        row.append(select, remove);
+      } else {
+        row.append(node("span", "role-tag", roles[member.role][0]));
+      }
+      list.append(row);
+    }
+    notice.textContent = message;
+    if (!admin) return;
+    const existing = new Set(data.map((m) => m.user_id));
+    const users = await availableUsers();
+    if (path !== memberPath() || !panel.open) return;
+    const candidate = byId("candidate");
+    candidate.replaceChildren(new Option("Select a user", ""));
+    for (const user of users) {
+      if (!existing.has(user.id)) candidate.add(new Option(user.display_name + " · " + user.id.slice(-8), user.id));
+    }
+    byId("new-role").value = "member";
+    form.hidden = candidate.options.length === 1;
+  } catch (error) {
+    if (error.status === 404) return location.reload();
+    notice.textContent = "Could not load members. Reopen to retry.";
+  }
+}
+async function updateMember(id, role) {
+  const path = memberPath();
+  const notice = byId("member-notice");
+  notice.textContent = "Saving…";
+  panel.querySelectorAll("form, #member-list").forEach((el) => { el.inert = true; });
+  try {
+    await request(path + "/" + encodeURIComponent(id), role ? {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    } : { method: "DELETE" });
+    if (path === memberPath()) await showMembers("Membership updated.");
+  } catch (error) {
+    if (error.status === 403 || error.status === 404) return location.reload();
+    notice.textContent = "Could not update membership. Try again.";
+  } finally {
+    panel.querySelectorAll("form, #member-list").forEach((el) => { el.inert = false; });
+  }
+}
+byId("add-member").onsubmit = (event) => {
+  event.preventDefault();
+  updateMember(byId("candidate").value, byId("new-role").value);
+};

@@ -411,6 +411,7 @@ dependencies = [
  "kanri-query",
  "rpassword",
  "serde",
+ "serde_json",
  "tokio",
  "tower",
  "uuid",

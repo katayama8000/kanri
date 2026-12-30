@@ -25,6 +25,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, error) = match self.0 {
             Error::Invalid(message) => (StatusCode::BAD_REQUEST, message),
+            Error::Forbidden => (StatusCode::FORBIDDEN, "insufficient project permissions"),
             Error::NotFound => (StatusCode::NOT_FOUND, "issue not found"),
             Error::Conflict => (StatusCode::CONFLICT, "issue version conflict"),
             Error::UserNotFound => (StatusCode::NOT_FOUND, "user not found"),

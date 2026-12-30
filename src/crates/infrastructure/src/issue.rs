@@ -66,13 +66,19 @@ impl Sqlite {
 
 impl IssueRepository for Sqlite {
     fn load(&self, id: &str) -> Result<Vec<IssueEvent>, Error> {
-        load_events(&self.connect()?, id, None)
+        let conn = self.connect()?;
+        self.require_issue(&conn, id)?;
+        load_events(&conn, id, None)
     }
     fn append(&self, id: &str, expected: u64, events: &[IssueEvent]) -> Result<u64, Error> {
         let mut conn = self.connect()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        if expected == 0 && self.actor.is_some() {
+            return Err(Error::Invalid("project_id is required when signed in"));
+        }
+        self.require_issue_write(&tx, id)?;
         let mut version = tx
             .query_row(
                 "SELECT COALESCE(MAX(version),0) FROM issue_events WHERE issue_id = ?",
@@ -125,6 +131,7 @@ impl IssueRepository for Sqlite {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        self.require_project_write(&tx, project_id)?;
         let chosen = allocate_assignment(&tx, project_id)?;
         *assignment = Some(chosen.clone());
         tx.execute(
@@ -149,6 +156,7 @@ impl IssueRepository for Sqlite {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
         // Parent and project come from the command-side history, not a potentially stale view.
+        self.require_issue_write(&tx, parent_id)?;
         let history = load_events(&tx, parent_id, None)?;
         let parent = Issue::replay(parent_id.into(), history)
             .map_err(storage)?
@@ -209,8 +217,10 @@ impl IssueReader for Sqlite {
         let data = self
             .connect()?
             .query_row(
-                "SELECT issue_json FROM issue_views WHERE issue_id = ?",
-                [id],
+                "SELECT issue_json FROM issue_views WHERE issue_id = ?1
+                 AND (?2 IS NULL OR json_extract(issue_json, '$.project_id') IN
+                      (SELECT project_id FROM project_members WHERE user_id = ?2))",
+                params![id, self.actor],
                 |row| row.get::<_, String>(0),
             )
             .optional()
@@ -222,8 +232,10 @@ impl IssueReader for Sqlite {
         let data = self
             .connect()?
             .query_row(
-                "SELECT issue_json FROM issue_views WHERE json_extract(issue_json, '$.key') = ?",
-                [key],
+                "SELECT issue_json FROM issue_views WHERE json_extract(issue_json, '$.key') = ?1
+                 AND (?2 IS NULL OR json_extract(issue_json, '$.project_id') IN
+                      (SELECT project_id FROM project_members WHERE user_id = ?2))",
+                params![key, self.actor],
                 |row| row.get::<_, String>(0),
             )
             .optional()
@@ -232,12 +244,13 @@ impl IssueReader for Sqlite {
             .transpose()
     }
     fn list(&self, request: ListIssues) -> Result<IssuePage, Error> {
-        list_views(&self.connect()?, request, None)
+        list_views(&self.connect()?, request, None, self.actor.as_deref())
     }
 
     fn list_subtasks(&self, parent_id: &str, request: ListIssues) -> Result<IssuePage, Error> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(storage)?;
+        self.require_issue(&tx, parent_id)?;
         let exists: bool = tx
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM issue_views WHERE issue_id = ?)",
@@ -248,7 +261,7 @@ impl IssueReader for Sqlite {
         if !exists {
             return Err(Error::NotFound);
         }
-        list_views(&tx, request, Some(parent_id))
+        list_views(&tx, request, Some(parent_id), self.actor.as_deref())
     }
 }
 
@@ -256,6 +269,7 @@ fn list_views(
     conn: &Connection,
     request: ListIssues,
     parent_id: Option<&str>,
+    actor: Option<&str>,
 ) -> Result<IssuePage, Error> {
     let status = request.status.map(Status::as_str);
     let mut stmt = conn
@@ -271,6 +285,8 @@ fn list_views(
                ) = ?2)
                AND (?5 IS NULL OR json_extract(issue_json, '$.project_id') = ?5)
                AND (?6 IS NULL OR json_extract(issue_json, '$.parent_id') = ?6)
+               AND (?7 IS NULL OR json_extract(issue_json, '$.project_id') IN
+                    (SELECT project_id FROM project_members WHERE user_id = ?7))
              ORDER BY created_position DESC LIMIT ?3 OFFSET ?4",
         )
         .map_err(storage)?;
@@ -282,7 +298,8 @@ fn list_views(
                 i64::from(request.limit) + 1,
                 request.offset.unwrap_or(0),
                 request.project_id,
-                parent_id
+                parent_id,
+                actor
             ],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
         )

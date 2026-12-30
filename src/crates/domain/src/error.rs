@@ -1,6 +1,7 @@
 #[derive(Debug)]
 pub enum Error {
     Invalid(&'static str),
+    Forbidden,
     NotFound,
     Conflict,
     ProjectNotFound,
@@ -12,6 +13,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(message) => f.write_str(message),
+            Self::Forbidden => f.write_str("insufficient project permissions"),
             Self::NotFound => f.write_str("issue not found"),
             Self::Conflict => f.write_str("issue version conflict"),
             Self::UserNotFound => f.write_str("user not found"),
